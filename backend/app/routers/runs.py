@@ -206,6 +206,22 @@ def patch_draft(run_id: str, body: DraftPatch):
         return draft_dict(d)
 
 
+@router.delete("/{run_id}")
+def delete_run(run_id: str, request: Request):
+    """Removes a run and everything collected for it (prospect data deletion)."""
+    if settings.access_code and request.headers.get("x-access-code") != settings.access_code:
+        raise HTTPException(401, "Invalid access code.")
+    with SessionLocal() as s:
+        r = _get_run(s, run_id)
+        if r.status in ACTIVE:
+            raise HTTPException(409, "Run is still in progress.")
+        for M in (RunEvent, Signal, Draft):
+            s.query(M).filter(M.run_id == run_id).delete()
+        s.delete(r)
+        s.commit()
+    return {"ok": True}
+
+
 @router.post("/{run_id}/approve")
 def approve(run_id: str):
     """Marks the draft approved. Hookline never sends email."""
