@@ -3,6 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { api, type Profile, type PublicConfig } from "../api";
 import { useToast } from "../ui";
 
+// Shared with case-study reviewers. Change ACCESS_CODE on Render (and this hint) after the review window.
+const REVIEWER_CODE = "zamp2026";
+
 export default function NewRun({ config }: { config: PublicConfig | null }) {
   const nav = useNavigate();
   const toast = useToast();
@@ -108,6 +111,14 @@ export default function NewRun({ config }: { config: PublicConfig | null }) {
                 <label className="label">Access code</label>
                 <input className="input" type="password" value={code} onChange={(e) => setCode(e.target.value)}
                   placeholder={config?.access_code_required ? "Required" : "Not required locally"} />
+                {config?.access_code_required && (
+                  <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500">
+                    <span>Reviewers: use access code <span className="font-mono font-semibold text-slate-700">{REVIEWER_CODE}</span></span>
+                    {code !== REVIEWER_CODE && (
+                      <button type="button" className="text-indigo-600 hover:underline" onClick={() => setCode(REVIEWER_CODE)}>Fill it in</button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
