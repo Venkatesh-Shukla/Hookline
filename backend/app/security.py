@@ -1,7 +1,7 @@
 """Access control for public deploys.
 
 Model: anyone may explore with the fictional demo prospects (offline, free). Anything that spends
-paid API calls on real people, or changes shared data, needs ACCESS_CODE when it is set.
+paid API calls on real people, or changes shared data, needs the owner's ACCESS_CODE; with none set, nobody has owner rights.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ CODE_HEADER = "x-access-code"
 
 def code_ok(supplied: str | None) -> bool:
     if not settings.access_code:
-        return True  # local / private deploy
+        return False  # no owner key configured: nobody gets owner rights
     return bool(supplied) and hmac.compare_digest(supplied.encode(), settings.access_code.encode())
 
 
