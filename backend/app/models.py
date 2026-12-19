@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, false, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -15,41 +15,35 @@ class Base(DeclarativeBase):
     pass
 
 
-class SenderProfile(Base):
-    __tablename__ = "sender_profiles"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(120))
-    sender_name: Mapped[str] = mapped_column(String(120))
-    sender_role: Mapped[str] = mapped_column(String(200), default="")
-    company_or_self: Mapped[str] = mapped_column(String(200), default="")
-    offer: Mapped[str] = mapped_column(Text, default="")
-    icp: Mapped[str] = mapped_column(Text, default="")
-    exclusions: Mapped[str] = mapped_column(Text, default="")
-    tone: Mapped[str] = mapped_column(String(20), default="warm")
-    signature: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
-
-
 class Run(Base):
     __tablename__ = "runs"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, index=True)
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # who the message is for
     prospect_name: Mapped[str] = mapped_column(String(200))
-    prospect_company: Mapped[str] = mapped_column(String(200))
-    prospect_domain: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    prospect_company: Mapped[str] = mapped_column(String(200), default="")
+    linkedin_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    website_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
     pasted_context: Mapped[str | None] = mapped_column(Text, nullable=True)
-    sender_profile_id: Mapped[int] = mapped_column(ForeignKey("sender_profiles.id"))
+    # who is writing, and what they want
+    sender_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    sender_context: Mapped[str | None] = mapped_column(Text, nullable=True)
+    goal: Mapped[str | None] = mapped_column(Text, nullable=True)
+    message_type: Mapped[str] = mapped_column(String(20), default="email", server_default="email")
+    # Legacy v1 column (sender profiles). Unused; defaults to 0 so v1 databases, where it is NOT NULL, keep working.
+    sender_profile_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
     client_ip: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    # True for the fictional built-in examples: offline, free, visible on the public dashboard.
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
     final_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     personalisation_level: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    resolved_identity: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     chosen_signal_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     llm_tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     llm_tokens_out: Mapped[int] = mapped_column(Integer, default=0)
-    search_calls: Mapped[int] = mapped_column(Integer, default=0)
+    search_calls: Mapped[int] = mapped_column(Integer, default=0)  # legacy (v1 web search); always 0
     fetch_calls: Mapped[int] = mapped_column(Integer, default=0)
     est_cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
@@ -97,11 +91,4 @@ class Draft(Base):
     checks: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     edited_body: Mapped[str | None] = mapped_column(Text, nullable=True)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
-
-
-class SearchCache(Base):
-    __tablename__ = "search_cache"
-    key: Mapped[str] = mapped_column(String(64), primary_key=True)
-    results: Mapped[list] = mapped_column(JSON)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)

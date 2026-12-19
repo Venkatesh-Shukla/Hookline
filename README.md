@@ -1,55 +1,52 @@
 # Hookline
 
-**Research-backed cold outreach drafts.** Name a prospect. Hookline researches them on the public web, finds the most relevant *real* hook, drafts a short email grounded in cited sources, verifies every claim, and hands the draft to you for review. **It never sends anything.**
+**Personalised outreach that never makes things up.** Paste someone's LinkedIn or website link and say what you want. Hookline reads the page, picks a real detail to open with, and writes a short cold email or LinkedIn note. Every claim is checked against its source before you see it. **It never sends anything.**
 
-If there isn't enough real signal, Hookline says so and stops. It does not invent personalisation.
+If there isn't enough real information, Hookline says so and stops. It does not invent personalisation.
 
-## Who it's for
-
-Anyone doing cold outreach, set up through a **sender profile** (who you are, what you offer, who you want to reach, who to never contact, tone):
-
-- SDRs / AEs selling a SaaS product
-- founders doing their own outbound
-- students cold-emailing startups for internships
-
-Two profiles are seeded: a SaaS seller ("Fieldnote") and a student looking for internships.
-
-## Architecture
+## How it works
 
 ```mermaid
 flowchart LR
-  UI[React SPA<br/>New Run · Run View · Dashboard · Profiles] -- REST + SSE --> API[FastAPI]
+  UI[React SPA<br/>Landing · Write · Run view · History] -- REST + SSE --> API[FastAPI]
   API --> R[Runner<br/>background asyncio task]
-  R --> S1[1 resolve_identity] --> S2[2 gather_signals] --> S3[3 extract_signals] --> S4[4 rank_signals] --> S5[5 fit_check] --> S6[6 draft] --> S7[7 verify]
-  S1 & S2 --> T[Tavily search<br/>24h cache]
-  S2 --> J[Jina Reader]
-  S1 & S3 & S4 & S5 & S6 & S7 --> L[llm.py<br/>anthropic · openai · gemini · mock]
+  R --> S1[1 read_links] --> S2[2 extract_signals] --> S3[3 rank_signals] --> S4[4 draft] --> S5[5 verify]
+  S1 --> F[Jina Reader<br/>+ guarded direct fetch]
+  S2 & S3 & S4 & S5 --> L[llm.py<br/>gemini · anthropic · openai · mock]
   R -- emit --> E[(run_events)] --> API
   R --> DB[(Postgres / SQLite)]
 ```
 
-**Prospect research.** Besides news, funding, hiring, launches, interviews and talks, stage 2 looks for the person's public profiles: LinkedIn, X, GitHub, Substack, Medium, YouTube and their website. A profile link is kept only when the person's name matches the result. **LinkedIn is never fetched or scraped.** Only the search engine's own snippet is used, and only when the name matches. Stage 3 extracts **interests** (professional topics the person repeatedly writes, posts or builds things about), each backed by a word-for-word quote. Interests go through the same sensitive-topic filter. Run View shows the result as a **Prospect brief**: profiles, what they talk about, and recent activity.
-
-Each stage emits `running` and then `ok | warn | fail | needs_input | skipped`. Events are written to the DB and pushed to live SSE subscribers. `GET /api/runs/{id}/stream` first replays stored events, then streams live ones, and ends with `event: done`.
-
-**Guarantees enforced in code, not just in prompts:**
-
-| Guarantee | Where |
+| Step | What happens |
 |---|---|
-| Evidence snippets must be **verbatim** in the fetched page; any that aren't are dropped (and the count is shown) | `extract_signals.py` |
-| Layoffs, lawsuits, deaths, scandals, health, politics and personal life are **never** used as hooks. Uses the LLM's judgement plus a keyword backstop. Excluded signals stay visible with a reason. | `rank_signals.py` |
-| Below the 0.35 score threshold with no concrete company-level fallback, the run ends as `insufficient_signal`. No draft is written. | `rank_signals.py` |
-| Competitors, excluded companies and prospects outside the ICP end as `disqualified` | `fit_check.py` |
-| Every factual sentence is checked against the signals it cites. Every number must appear in the cited evidence. Also checked: word count ≤ 120, subject ≤ 7 words, spam phrases, exclamation marks, unknown or excluded signal IDs. On failure the draft is **regenerated once** with the failures fed back. If it still fails, the unsupported sentences are underlined in red. | `verify.py` |
-| Every LLM JSON reply is validated with Pydantic. If parsing fails, the call is retried once with the error appended. | `llm.py` |
-| Every stage catches its own exceptions and reports `fail`, so a run never hangs silently. Timeouts: search 15 s, fetch 15 s, LLM 60 s, each with one retry. | `runner.py`, wrappers |
+| 1. Read links | LinkedIn must be a `linkedin.com/in/…` URL. Website, GitHub and blog links must be public `http(s)` URLs. Each page is read once. **A page is used only if it mentions the person's name**, so a wrong link can't bring in someone else's facts. LinkedIn usually blocks logged-out reading; when it does, the user is asked to paste the About text instead (the block is never worked around). |
+| 2. Extract facts | The LLM extracts facts, each with a quote. **Quotes that aren't word for word in the page are dropped in code.** |
+| 3. Pick a hook | Facts are scored for relevance, specificity and recency. Layoffs, lawsuits, deaths, scandals, health, politics and personal life are **never** used as a hook (the LLM's judgement plus a keyword backstop). Below the 0.35 score threshold, the run ends as `insufficient_signal`. |
+| 4. Draft | A cold email (≤120 words, subject ≤7 words) or a LinkedIn note (≤300 characters), aimed at the user's goal. |
+| 5. Verify | Every factual sentence is checked against the facts it cites, **and every number must appear in the cited quote**. Also checked: length limits, spam phrases, exclamation marks. On failure the draft is rewritten once with the failures fed back; anything still unsupported is underlined in red. |
+
+Every LLM JSON reply is validated with Pydantic and retried once if invalid. Every step reports `ok | warn | fail` live over Server-Sent Events, so a run never hangs silently.
+
+## Public demo: safe to share
+
+- **Built-in examples** (3 fictional people on `.example` domains) run offline in about 3 seconds for free. Canned model replies stand in for the LLM; every code-side check runs for real.
+- **Real links** run live on the configured LLM, with daily caps: per visitor (`DAILY_LIVE_RUNS_PER_IP`, default 5), across all visitors (`DAILY_LIVE_RUN_LIMIT`, default 40), and regenerations per run (`MAX_DRAFTS_PER_RUN`).
+- **History** shows each visitor only their own runs and the built-in examples.
+- **Link safety:** URL validation, plus a direct-fetch fallback that only connects to public IP addresses and re-checks every redirect, so it can't be pointed at internal services. Input size limits, security headers, a non-root Docker user, and an IP read from the right end of `X-Forwarded-For` so it can't be spoofed.
+- **Owner key (hidden):** if `ACCESS_CODE` is set, opening the site once as `https://<your-site>/?key=<ACCESS_CODE>` stores it in that browser. It skips the daily caps, shows all runs in History, and allows deleting runs. It never appears in the UI.
+
+| Built-in example | Shows | Expected |
+|---|---|---|
+| Maya Okafor (founder, email) | LinkedIn blocked → pasted text used; a made-up fact quote is dropped; the first draft invents "50 new hires" → caught → rewritten | `drafted` |
+| Daniel Brooks (hiring manager, LinkedIn note) | Layoffs and a lawsuit on his site are excluded; the note uses his product post | `drafted` |
+| Priya Raman (wrong link) | The website doesn't mention her and LinkedIn is blocked → refuses to write | `insufficient_signal` |
 
 ## Run locally
 
 Requires Python 3.11+ and Node 20+.
 
 ```bash
-cp .env.example .env              # defaults to LLM_PROVIDER=mock (offline demo)
+cp .env.example .env              # LLM_PROVIDER=mock runs the built-in examples offline
 
 cd frontend && npm install && npm run build && cd ..
 cd backend && pip install -r requirements.txt
@@ -57,94 +54,50 @@ python -m uvicorn app.main:app --port 8000
 # open http://localhost:8000
 ```
 
-For frontend development with hot reload, run `npm run dev` in `frontend/` (it proxies `/api` to port 8000).
-
-### CLI
+For frontend hot reload, run `npm run dev` in `frontend/` (it proxies `/api` to port 8000).
 
 ```bash
 cd backend
-python -m app.cli "Maya Okafor" "Lumen Freight" [--domain x.com] [--profile "Fieldnote (SaaS)"] [--paste "..."]
-python -m app.cli --fixture        # runs all 5 demo scenarios and prints PASS/FAIL against expected statuses
-python -m pytest tests             # unit tests for the code-side checks
+python -m pytest tests                 # unit tests for the code-side checks (no network, no LLM)
+python -m app.cli --fixture            # runs every built-in example, prints PASS/FAIL against expected outcome
+python -m app.cli "Jane Doe" --website https://janedoe.dev --me "Your Name" \
+    --about "CS student who built X" --goal "Ask about an internship" [--linkedin-note]
 ```
-
-### Demo mode vs live mode
-
-- **Demo mode** (`LLM_PROVIDER=mock`, the default): runs offline against `backend/tests/fixtures/demo_prospects.json`. The 5 prospects are **fictional**: invented people and companies on `.example` domains. Canned replies stand in for the model. Everything else runs for real: the verbatim-snippet check, scoring, the sensitive-topic filter, fit gating, claim and number verification, and the regenerate-once loop. The fixtures deliberately include a fabricated snippet (dropped) and an unsupported "50 new hires" claim (caught, then regenerated).
-- **Live mode**: set `LLM_PROVIDER=anthropic|openai|gemini`, `LLM_API_KEY` and `TAVILY_API_KEY` to research real people.
-
-### Free setup (Gemini via Google AI Studio)
-
-```
-LLM_PROVIDER=gemini
-LLM_API_KEY=<AI Studio key>
-TAVILY_API_KEY=<Tavily key>
-LLM_MAX_RPM=10
-```
-
-- `LLM_MAX_RPM` spaces out Gemini calls so a run stays under the free-tier per-minute limit. A run makes about 7–9 model calls, so it takes about a minute.
-- If Gemini still returns 429, Hookline waits for the `retryDelay` Gemini asks for and retries, up to 5 times. Each wait shows up in the timeline.
-- If Gemini asks for a wait longer than 60 s (the daily quota is used up), the run fails right away with a clear message instead of hanging.
-- Gemini safety blocks and invalid model names produce readable errors.
-- Cost figures use Gemini's paid-tier list prices; the free tier actually costs $0.
-- Nothing else needs to be paid for. Tavily's free tier is about 1,000 searches a month (a run uses about 11). Jina works without a key. SQLite or Neon's free tier covers the database. Render's free tier covers hosting (it sleeps when idle).
-
-| # | Demo scenario | Expected |
-|---|---|---|
-| H | Maya Okafor · Lumen Freight: recently funded founder | `drafted`, person-level hook, all claims supported (after one regeneration) |
-| 1 | Alex Chen · Nova: ambiguous | `needs_input`, then `drafted` once you pick a candidate |
-| 2 | Priya Raman · Tidewell Studio: almost no footprint | `insufficient_signal` |
-| 3 | Daniel Brooks · Harborline Logistics: layoffs and a lawsuit in the news, and he changed jobs | layoffs and lawsuit excluded, role change detected, `drafted` |
-| 4 | Sam Ortega · Echoline AI: competitor of the sender | `disqualified` |
 
 ## Environment variables
 
 | Var | Purpose |
 |---|---|
-| `DATABASE_URL` | Postgres URL (Neon / Supabase). Leave empty to use local SQLite. |
-| `TAVILY_API_KEY` | Search |
-| `JINA_API_KEY` | Optional. Higher rate limits for `r.jina.ai`. |
-| `LLM_PROVIDER` | `anthropic` \| `openai` \| `gemini` \| `mock` |
-| `LLM_API_KEY` | Key for the chosen provider |
-| `LLM_MODEL_FAST` | Extraction, scoring, checks (default `claude-haiku-5-5`) |
-| `LLM_MODEL_DRAFT` | Writing (default `claude-opus-5-5`; uses Anthropic's server-side refusal fallback) |
-| `ACCESS_CODE` | Required to start runs when set. Use it on public deploys. |
-| `DAILY_RUN_LIMIT_PER_IP` | Per-IP daily cap (default 20). Over the cap returns a friendly 429. |
+| `LLM_PROVIDER` | `gemini` \| `anthropic` \| `openai` \| `mock` (offline, examples only) |
+| `LLM_API_KEY` | Key for the chosen provider. Gemini's free AI Studio key works: a run makes about 4–6 calls. |
+| `LLM_MODEL_FAST` / `LLM_MODEL_DRAFT` | Models for extraction/checks and for writing |
+| `LLM_MAX_RPM` | Spaces out calls to stay under free-tier per-minute limits (Gemini default 10) |
+| `JINA_API_KEY` | Optional. Higher rate limits for Jina Reader; the direct fetch covers outages. |
+| `DATABASE_URL` | Postgres URL. Leave empty for local SQLite. |
+| `ACCESS_CODE` | Optional hidden owner key (see above) |
+| `DAILY_RUN_LIMIT_PER_IP` / `DAILY_LIVE_RUNS_PER_IP` / `DAILY_LIVE_RUN_LIMIT` / `MAX_DRAFTS_PER_RUN` | Daily caps (defaults 30 / 5 / 40 / 6) |
+| `TRUSTED_PROXY_HOPS` | Reverse proxies in front of the app (Render = 1) |
 
 ## Deploy (Render)
 
-`Dockerfile` is a multi-stage build: Node builds the SPA, and the Python image serves it plus the API with uvicorn on `$PORT`. `render.yaml` is included. Create a Postgres database on Neon or Supabase, then set `DATABASE_URL`, `TAVILY_API_KEY`, `LLM_API_KEY` and `ACCESS_CODE` in Render. Tables and seed profiles are created on startup.
+`Dockerfile` is a multi-stage build: Node builds the SPA, and a Python image serves it plus the API on `$PORT`. `render.yaml` creates the web service and a Postgres database; set `LLM_API_KEY` (and optionally `ACCESS_CODE`) when prompted. Tables are created and migrated on startup (additive only, so databases from older versions keep working).
 
 ## API
 
 ```
-POST   /api/runs                 {prospect_name, prospect_company, prospect_domain?, pasted_context?, sender_profile_id, access_code}
-GET    /api/runs?status=&q=&limit=
-GET    /api/runs/{id}            run + events + signals + drafts
-GET    /api/runs/{id}/stream     SSE (replay, then live; ends with "done")
-POST   /api/runs/{id}/resolve    {candidate_index}   → resumes from stage 2
-POST   /api/runs/{id}/regenerate {signal_id}         → re-runs stages 6–7 with that hook
-PATCH  /api/runs/{id}/draft      {edited_body}
-POST   /api/runs/{id}/approve    marks approved (never sends)
-GET/POST /api/profiles   PUT /api/profiles/{id}
-GET    /api/stats    GET /api/health
+POST  /api/runs                  {prospect_name, prospect_company?, linkedin_url?, website_url?, pasted_context?,
+                                  sender_name, sender_context, goal, message_type: email|linkedin}
+GET   /api/runs?status=&q=       your runs + built-in examples
+GET   /api/runs/{id}             run + events + facts + drafts
+GET   /api/runs/{id}/stream      SSE (replays stored events, then streams live ones; ends with "done")
+POST  /api/runs/{id}/regenerate  {signal_id}   → rewrites with a different hook
+PATCH /api/runs/{id}/draft       {edited_body}
+POST  /api/runs/{id}/approve     marks approved (never sends)
+GET   /api/config   GET /api/stats   GET /api/health
 ```
-
-## Assumptions
-
-- No LinkedIn scraping (it violates their ToS). Users paste LinkedIn text instead, and it is treated as a source (`pasted by user`).
-- "Recent" means the last 6 months for news-type searches. Recency scores 1.0 at ≤ 30 days and decays to 0 at 12 months; undated facts score 0.3.
-- A company-level fallback hook must still be concrete (specificity ≥ 0.5) and relevant (relevance ≥ 0.4). Baseline scores alone don't count.
-- Cost figures are estimates: list token prices plus about $0.008 per Tavily search.
 
 ## Known limitations
 
-- Pipeline tasks run in-process. A server restart mid-run leaves that run as `running`. A job queue would fix this.
-- The per-IP rate limit trusts `X-Forwarded-For` (fine behind Render's proxy).
-- Edited drafts are not re-verified. The UI says so.
-- Demo mode only knows the 5 fixture prospects.
-- No user accounts or billing (planned for v2). Public deploys are protected by an access code and a rate limit.
-
-## What's next
-
-Re-verify edited text on save · per-user accounts · batch runs from CSV · CRM export · a job queue (Redis/RQ) for durability · recorded live-search fixtures for regression tests.
+- LinkedIn profiles usually can't be read without signing in; pasting the About text is the reliable path.
+- Pipeline tasks run in-process: a server restart mid-run leaves that run as `running`.
+- Edited drafts are not re-verified (the UI says so).

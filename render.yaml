@@ -26,10 +26,14 @@ services:
         value: "10"
       - key: DAILY_RUN_LIMIT_PER_IP
         value: "30"
+      - key: DAILY_LIVE_RUNS_PER_IP
+        value: "5"
+      - key: DAILY_LIVE_RUN_LIMIT
+        value: "40"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
       # secrets: Render asks for these when you create the Blueprint
       - key: LLM_API_KEY
-        sync: false
-      - key: TAVILY_API_KEY
         sync: false
       - key: ACCESS_CODE
         sync: false

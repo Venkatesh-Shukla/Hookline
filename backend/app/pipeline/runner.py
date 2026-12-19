@@ -1,4 +1,4 @@
-"""Orchestrates pipeline stages, persists events, handles pause (needs_input) and resume."""
+"""Orchestrates pipeline stages, persists events, and resumes from a stage for regeneration."""
 from __future__ import annotations
 
 import asyncio
@@ -8,52 +8,47 @@ import time
 from ..context import RunContext, find_fixture
 from ..db import SessionLocal
 from ..events import emit, publish_done
-from ..models import Run, SenderProfile, utcnow
-from . import (draft, extract_signals, fit_check, gather_signals, rank_signals, resolve_identity,
-               verify)
+from ..models import Run, utcnow
+from . import draft, extract_signals, rank_signals, read_links, verify
 from .base import StageResult
 
 log = logging.getLogger("hookline.runner")
 
 STAGES = [
-    ("resolve_identity", resolve_identity.run),
-    ("gather_signals", gather_signals.run),
+    ("read_links", read_links.run),
     ("extract_signals", extract_signals.run),
     ("rank_signals", rank_signals.run),
-    ("fit_check", fit_check.run),
     ("draft", draft.run),
     ("verify", verify.run),
 ]
 STAGE_NAMES = [n for n, _ in STAGES]
 STAGE_START = {
-    "resolve_identity": "Searching for the person and company…",
-    "gather_signals": "Searching news, funding, hiring, launches, talks and social profiles…",
-    "extract_signals": "Reading sources and extracting verifiable facts and interests…",
-    "rank_signals": "Scoring signals and filtering sensitive topics…",
-    "fit_check": "Checking fit against your ICP and exclusions…",
-    "draft": "Writing the email from the strongest hook…",
+    "read_links": "Checking the links and reading the pages…",
+    "extract_signals": "Extracting verifiable facts and interests…",
+    "rank_signals": "Scoring facts and filtering sensitive topics…",
+    "draft": "Writing the message from the strongest hook…",
     "verify": "Fact-checking every sentence against its sources…",
 }
-TERMINAL = {"drafted", "insufficient_signal", "disqualified", "failed", "approved", "needs_input"}
+TERMINAL = {"drafted", "insufficient_signal", "failed", "approved"}
 
 _tasks: set[asyncio.Task] = set()
 
 
-def profile_dict(p: SenderProfile) -> dict:
-    return {"name": p.name, "sender_name": p.sender_name, "sender_role": p.sender_role,
-            "company_or_self": p.company_or_self, "offer": p.offer, "icp": p.icp,
-            "exclusions": p.exclusions, "tone": p.tone, "signature": p.signature}
+def sender_profile(r: Run) -> dict:
+    name = (r.sender_name or "").strip()
+    about = (r.sender_context or "").strip()
+    goal = (r.goal or "").strip()
+    return {"sender_name": name, "about": about, "goal": goal, "message_type": r.message_type or "email",
+            "signature": name, "offer": f"{about} {goal}".strip()}
 
 
 def build_context(run_id: str) -> RunContext:
     with SessionLocal() as s:
         r = s.get(Run, run_id)
-        p = s.get(SenderProfile, r.sender_profile_id)
-        ident = r.resolved_identity if r.resolved_identity and "pending_candidates" not in r.resolved_identity else None
-        return RunContext(run_id=r.id, prospect_name=r.prospect_name, prospect_company=r.prospect_company,
-                          prospect_domain=r.prospect_domain, pasted_context=r.pasted_context,
-                          profile=profile_dict(p), fixture=find_fixture(r.prospect_name, r.prospect_company),
-                          identity=ident)
+        return RunContext(run_id=r.id, prospect_name=r.prospect_name, prospect_company=r.prospect_company or "",
+                          linkedin_url=r.linkedin_url, website_url=r.website_url, pasted_context=r.pasted_context,
+                          profile=sender_profile(r),
+                          fixture=find_fixture(r.prospect_name, [r.linkedin_url, r.website_url]) if r.is_demo else None)
 
 
 def _finish(ctx: RunContext, status: str, reason: str | None, elapsed_ms: int) -> None:
@@ -61,8 +56,7 @@ def _finish(ctx: RunContext, status: str, reason: str | None, elapsed_ms: int) -
         r = s.get(Run, ctx.run_id)
         r.status = status
         r.final_reason = reason
-        if status != "needs_input":
-            r.finished_at = utcnow()
+        r.finished_at = utcnow()
         r.llm_tokens_in += ctx.tokens_in
         r.llm_tokens_out += ctx.tokens_out
         r.search_calls += ctx.search_calls
@@ -72,7 +66,7 @@ def _finish(ctx: RunContext, status: str, reason: str | None, elapsed_ms: int) -
         s.commit()
 
 
-async def execute(run_id: str, start_at: str = "resolve_identity", override_signal_id: int | None = None) -> str:
+async def execute(run_id: str, start_at: str = "read_links", override_signal_id: int | None = None) -> str:
     """Runs stages from `start_at` to the end. Returns the final run status."""
     t_run = time.perf_counter()
     ctx = build_context(run_id)
@@ -110,7 +104,7 @@ async def execute(run_id: str, start_at: str = "resolve_identity", override_sign
     return final_status
 
 
-def start_background(run_id: str, start_at: str = "resolve_identity", override_signal_id: int | None = None) -> None:
+def start_background(run_id: str, start_at: str = "read_links", override_signal_id: int | None = None) -> None:
     task = asyncio.create_task(execute(run_id, start_at, override_signal_id))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)

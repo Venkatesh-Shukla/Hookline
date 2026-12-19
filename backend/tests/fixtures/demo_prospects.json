@@ -1,74 +1,31 @@
 {
- "_note": "FICTIONAL demo data for offline mode (LLM_PROVIDER=mock). People, companies and URLs are invented (.example domains). Canned model replies stand in for the LLM; all code-side checks (verbatim snippets, scoring, sensitive filter, number/claim verification, regeneration) run for real. Dates use days_ago so recency scoring stays stable.",
+ "_note": "FICTIONAL built-in examples. People, companies and URLs are invented (.example domains). Canned model replies stand in for the LLM; everything else runs for real: link checks, the name match, the verbatim-quote check, scoring, the sensitive-topic filter, claim/number verification and the rewrite-once loop.",
  "prospects": [
   {
-   "key": "H",
-   "scenario": "Founder of a recently funded startup (happy path)",
+   "key": "founder",
    "name": "Maya Okafor",
    "company": "Lumen Freight",
-   "profile": "Fieldnote (SaaS)",
+   "scenario": "Founder with a website + LinkedIn. LinkedIn blocks reading, so pasted text is used. The first draft invents a number; verification catches it and rewrites.",
+   "linkedin_url": "https://www.linkedin.com/in/maya-okafor-demo",
+   "website_url": "https://lumenfreight.example",
+   "paste": "Co-founder & CEO at Lumen Freight. I write about freight ops, dispatcher tooling and building a team across Chicago and Monterrey. Recent post: \"Every carrier call we don't log is a lost data point.\"",
+   "sender_name": "Jordan Lee",
+   "sender_context": "Account Executive at Fieldnote. Fieldnote records sales and operations calls, writes CRM-ready notes, and flags follow-ups automatically.",
+   "goal": "Book a 15-minute intro call about Fieldnote",
+   "message_type": "email",
    "expected": "drafted",
    "sources": [
     {
-     "url": "https://news.example.com/lumen-freight-series-a",
-     "title": "Lumen Freight raises $12M Series A to automate freight booking",
-     "days_ago": 19,
-     "score": 0.92,
-     "content": "Lumen Freight, a Chicago-based logistics software startup, has raised $12 million in Series A funding led by Northgate Ventures. Co-founder and CEO Maya Okafor said the company will use the money to expand its operations team and add carriers in Mexico. The company says it now handles more than 4,000 shipments a month."
-    },
-    {
-     "url": "https://podcasts.example.com/freight-forward/88",
-     "title": "Freight Forward Ep. 88: Maya Okafor on why dispatchers still live on the phone",
-     "days_ago": 11,
-     "score": 0.88,
-     "content": "In this episode, Maya Okafor, CEO of Lumen Freight, explains why most freight is still booked over the phone. \"Our dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system,\" Okafor says. She also talks about hiring her first sales team."
-    },
-    {
-     "url": "https://lumenfreight.example/careers",
-     "title": "Careers at Lumen Freight",
-     "days_ago": null,
-     "score": 0.6,
-     "content": "We're hiring. Open roles: Account Executive (2), Head of Customer Success, Operations Associate. Lumen Freight is a team of 35 people across Chicago and Monterrey."
+     "url": "https://www.linkedin.com/in/maya-okafor-demo",
+     "blocked": true,
+     "content": ""
     },
     {
      "url": "https://lumenfreight.example",
-     "title": "Lumen Freight - Book freight in minutes",
-     "days_ago": null,
-     "score": 0.5,
-     "content": "Lumen Freight helps mid-size shippers book trucks in minutes instead of hours. Founded in 2022 by Maya Okafor and Theo Lindqvist."
-    },
-    {
-     "url": "https://www.linkedin.com/in/maya-okafor-demo",
-     "title": "Maya Okafor - Co-founder & CEO - Lumen Freight | LinkedIn",
-     "days_ago": 6,
-     "score": 0.45,
-     "content": "Maya Okafor. Co-founder & CEO at Lumen Freight. Chicago. Writes about freight ops, dispatcher tooling and building a team across Chicago and Monterrey. Recent post: \"Every carrier call we don't log is a lost data point.\""
-    },
-    {
-     "url": "https://github.com/mayaokafor-demo",
-     "title": "mayaokafor-demo (Maya Okafor) - GitHub",
-     "days_ago": null,
-     "score": 0.4,
-     "content": "Maya Okafor. Pinned repositories: rate-card-parser (Python) - parses carrier rate confirmations from email into structured data."
+     "content": "Title: Lumen Freight | Book trucks in minutes\n\nLumen Freight helps mid-size shippers book trucks in minutes instead of hours. Founded in 2022 by Maya Okafor and Theo Lindqvist.\n\nNews: Lumen Freight has raised $12 million in Series A funding led by Northgate Ventures. The company now handles more than 4,000 shipments a month.\n\nAs heard on Freight Forward (episode 88): \"Our dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system,\" says CEO Maya Okafor.\n\nCareers: We're hiring. Open roles: Account Executive (2), Head of Customer Success, Operations Associate. We are a team of 35 people across Chicago and Monterrey."
     }
    ],
    "llm": {
-    "resolve_identity": {
-     "candidates": [
-      {
-       "full_name": "Maya Okafor",
-       "person_summary": "Co-founder and CEO of Lumen Freight, a Chicago logistics software startup.",
-       "title": "Co-founder & CEO",
-       "company_name": "Lumen Freight",
-       "domain": "lumenfreight.example",
-       "evidence_urls": [
-        "https://news.example.com/lumen-freight-series-a",
-        "https://podcasts.example.com/freight-forward/88"
-       ],
-       "confidence": 0.93
-      }
-     ]
-    },
     "extract_signals": {
      "signals": [
       {
@@ -76,23 +33,23 @@
        "type": "funding",
        "about": "company",
        "claim": "Lumen Freight raised $12 million in Series A funding led by Northgate Ventures.",
-       "evidence_snippet": "has raised $12 million in Series A funding led by Northgate Ventures",
+       "evidence_snippet": "Lumen Freight has raised $12 million in Series A funding led by Northgate Ventures.",
        "published_at": null
       },
       {
-       "source_index": 1,
+       "source_index": 0,
        "type": "person_content",
        "about": "person",
-       "claim": "On the Freight Forward podcast, Maya Okafor said her dispatchers spend half their day on calls and almost nothing from those calls reaches the system.",
-       "evidence_snippet": "\"Our dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system,\" Okafor says.",
+       "claim": "On the Freight Forward podcast, Maya said her dispatchers spend half their day on calls and almost nothing from those calls reaches the system.",
+       "evidence_snippet": "\"Our dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system,\" says CEO Maya Okafor.",
        "published_at": null
       },
       {
-       "source_index": 2,
+       "source_index": 0,
        "type": "hiring",
        "about": "company",
-       "claim": "Lumen Freight is hiring two Account Executives and a Head of Customer Success.",
-       "evidence_snippet": "Open roles: Account Executive (2), Head of Customer Success",
+       "claim": "Lumen Freight is hiring two Account Executives, a Head of Customer Success and an Operations Associate.",
+       "evidence_snippet": "Open roles: Account Executive (2), Head of Customer Success, Operations Associate.",
        "published_at": null
       },
       {
@@ -100,11 +57,11 @@
        "type": "company_news",
        "about": "company",
        "claim": "Lumen Freight handles more than 4,000 shipments a month.",
-       "evidence_snippet": "now handles more than 4,000 shipments a month",
+       "evidence_snippet": "The company now handles more than 4,000 shipments a month.",
        "published_at": null
       },
       {
-       "source_index": 3,
+       "source_index": 0,
        "type": "other",
        "about": "company",
        "claim": "Lumen Freight was founded in 2021.",
@@ -112,27 +69,19 @@
        "published_at": null
       },
       {
-       "source_index": 4,
+       "source_index": 1,
        "type": "interest",
        "about": "person",
-       "claim": "Maya Okafor writes on LinkedIn about freight operations and dispatcher tooling.",
-       "evidence_snippet": "Writes about freight ops, dispatcher tooling and building a team across Chicago and Monterrey.",
+       "claim": "Maya writes about freight operations and dispatcher tooling.",
+       "evidence_snippet": "I write about freight ops, dispatcher tooling and building a team across Chicago and Monterrey.",
        "published_at": null
       },
       {
-       "source_index": 4,
+       "source_index": 1,
        "type": "person_content",
        "about": "person",
-       "claim": "In a recent LinkedIn post, Maya Okafor wrote that every carrier call that isn't logged is a lost data point.",
+       "claim": "Maya recently posted that every carrier call that isn't logged is a lost data point.",
        "evidence_snippet": "\"Every carrier call we don't log is a lost data point.\"",
-       "published_at": null
-      },
-      {
-       "source_index": 5,
-       "type": "interest",
-       "about": "person",
-       "claim": "Maya Okafor maintains an open-source Python project that parses carrier rate confirmations from email.",
-       "evidence_snippet": "rate-card-parser (Python) - parses carrier rate confirmations from email into structured data.",
        "published_at": null
       }
      ]
@@ -168,21 +117,12 @@
        "label": "S6",
        "specificity": 0.8,
        "relevance": 0.9
-      },
-      {
-       "label": "S7",
-       "specificity": 0.8,
-       "relevance": 0.6
       }
      ]
     },
-    "fit_check": {
-     "fit": "good",
-     "reason": "Lumen Freight is a ~35-person B2B logistics startup and Maya Okafor is its CEO, squarely in the ICP; her own words describe call notes not reaching the system."
-    },
     "draft": {
      "subject": "Your dispatcher calls on Freight Forward",
-     "body": "Hi Maya,\n\nI heard you on Freight Forward say your dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system. With the new $12 million Series A and 50 new hires planned, that gap usually gets wider.\n\nFieldnote records ops and sales calls and writes CRM-ready notes and follow-ups automatically, so what is said on the phone lands in your system.\n\nWorth a 15-minute look next week?\n\nJordan Lee\nAccount Executive, Fieldnote",
+     "body": "Hi Maya,\n\nI heard you on Freight Forward say your dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system. With the new $12 million Series A and 50 new hires planned, that gap usually gets wider.\n\nFieldnote records ops and sales calls and writes CRM-ready notes and follow-ups automatically, so what is said on the phone lands in your system.\n\nWorth a 15-minute look next week?\n\nJordan Lee",
      "claims": [
       {
        "sentence": "I heard you on Freight Forward say your dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system.",
@@ -193,7 +133,8 @@
       {
        "sentence": "With the new $12 million Series A and 50 new hires planned, that gap usually gets wider.",
        "signal_ids": [
-        "S1"
+        "S1",
+        "S3"
        ]
       },
       {
@@ -208,7 +149,7 @@
     },
     "draft_retry": {
      "subject": "Your dispatcher calls on Freight Forward",
-     "body": "Hi Maya,\n\nI heard you on Freight Forward say your dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system. With the new $12 million Series A and two Account Executive roles open, that gap usually gets wider.\n\nFieldnote records ops and sales calls and writes CRM-ready notes and follow-ups automatically, so what is said on the phone lands in your system.\n\nWorth a 15-minute look next week?\n\nJordan Lee\nAccount Executive, Fieldnote",
+     "body": "Hi Maya,\n\nI heard you on Freight Forward say your dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system. With the new $12 million Series A and two Account Executive roles open, that gap usually gets wider.\n\nFieldnote records ops and sales calls and writes CRM-ready notes and follow-ups automatically, so what is said on the phone lands in your system.\n\nWorth a 15-minute look next week?\n\nJordan Lee",
      "claims": [
       {
        "sentence": "I heard you on Freight Forward say your dispatchers spend half their day on calls, and almost nothing from those calls makes it into the system.",
@@ -233,46 +174,22 @@
       }
      ]
     },
-    "draft_S1": {
-     "subject": "After the Series A",
-     "body": "Hi Maya,\n\nCongrats on Lumen Freight's $12 million Series A led by Northgate Ventures. Growing the ops team after a raise usually means more calls with carriers and shippers, and more detail lost between them.\n\nFieldnote records ops and sales calls and writes CRM-ready notes and follow-ups automatically.\n\nWorth a 15-minute look next week?\n\nJordan Lee\nAccount Executive, Fieldnote",
+    "draft_S6": {
+     "subject": "Every carrier call you don't log",
+     "body": "Hi Maya,\n\nYour recent post said every carrier call you don't log is a lost data point. That's the exact problem Fieldnote was built for.\n\nFieldnote records ops and sales calls and writes CRM-ready notes and follow-ups automatically, so what is said on the phone lands in your system.\n\nWorth a 15-minute look next week?\n\nJordan Lee",
      "claims": [
       {
-       "sentence": "Congrats on Lumen Freight's $12 million Series A led by Northgate Ventures.",
+       "sentence": "Your recent post said every carrier call you don't log is a lost data point.",
        "signal_ids": [
-        "S1"
+        "S6"
        ]
       },
       {
-       "sentence": "Growing the ops team after a raise usually means more calls with carriers and shippers, and more detail lost between them.",
+       "sentence": "That's the exact problem Fieldnote was built for.",
        "signal_ids": []
       },
       {
-       "sentence": "Fieldnote records ops and sales calls and writes CRM-ready notes and follow-ups automatically.",
-       "signal_ids": []
-      },
-      {
-       "sentence": "Worth a 15-minute look next week?",
-       "signal_ids": []
-      }
-     ]
-    },
-    "draft_S3": {
-     "subject": "Your new Account Executive hires",
-     "body": "Hi Maya,\n\nI saw Lumen Freight is hiring two Account Executives and a Head of Customer Success. New sellers ramp faster when every customer call is already written up for them.\n\nFieldnote records sales calls and writes CRM-ready notes and follow-ups automatically.\n\nWorth a 15-minute look next week?\n\nJordan Lee\nAccount Executive, Fieldnote",
-     "claims": [
-      {
-       "sentence": "I saw Lumen Freight is hiring two Account Executives and a Head of Customer Success.",
-       "signal_ids": [
-        "S3"
-       ]
-      },
-      {
-       "sentence": "New sellers ramp faster when every customer call is already written up for them.",
-       "signal_ids": []
-      },
-      {
-       "sentence": "Fieldnote records sales calls and writes CRM-ready notes and follow-ups automatically.",
+       "sentence": "Fieldnote records ops and sales calls and writes CRM-ready notes and follow-ups automatically, so what is said on the phone lands in your system.",
        "signal_ids": []
       },
       {
@@ -284,88 +201,62 @@
    }
   },
   {
-   "key": "1",
-   "scenario": "Very common name / ambiguous company",
-   "name": "Alex Chen",
-   "company": "Nova",
-   "profile": "Fieldnote (SaaS)",
-   "expected": "needs_input",
-   "pick_candidate": 0,
-   "expected_after_pick": "drafted",
+   "key": "hiring-manager",
+   "name": "Daniel Brooks",
+   "company": "Quayside Ports",
+   "scenario": "Student writing a LinkedIn note to a hiring manager. His site mentions layoffs and a lawsuit: both are excluded, and the note uses his product post instead.",
+   "linkedin_url": "https://www.linkedin.com/in/daniel-brooks-demo",
+   "website_url": "https://danielbrooks.example",
+   "paste": "",
+   "sender_name": "Ria Sharma",
+   "sender_context": "CS undergraduate. Built a Python ETL pipeline that processes 2M rows a day for a campus research lab; comfortable with FastAPI, Postgres and React.",
+   "goal": "Ask about a backend internship on his team",
+   "message_type": "linkedin",
+   "expected": "drafted",
    "sources": [
     {
-     "url": "https://news.example.com/nova-robotics-reno",
-     "title": "Nova Robotics opens second warehouse automation facility in Reno",
-     "days_ago": 25,
-     "score": 0.85,
-     "content": "Nova Robotics opened a second facility in Reno, Nevada this month. \"We doubled our deployment team this year to keep up with customer installs,\" said Alex Chen, VP of Operations at Nova Robotics."
+     "url": "https://www.linkedin.com/in/daniel-brooks-demo",
+     "blocked": true,
+     "content": ""
     },
     {
-     "url": "https://health.example.com/nova-health-telehealth",
-     "title": "Nova Health Labs launches telehealth app",
-     "days_ago": 40,
-     "score": 0.8,
-     "content": "Nova Health Labs, founded by Alex Chen, launched a telehealth app for rural clinics."
-    },
-    {
-     "url": "https://novarobotics.example/careers",
-     "title": "Careers - Nova Robotics",
-     "days_ago": null,
-     "score": 0.55,
-     "content": "Nova Robotics is hiring Field Deployment Engineers and an Operations Program Manager."
+     "url": "https://danielbrooks.example",
+     "content": "Title: Daniel Brooks | Notes on ports and logistics\n\nDaniel Brooks. VP of Operations at Quayside Ports.\n\nAbout: In September I joined Quayside Ports as VP of Operations, after six years at Harborline Logistics.\n\nRecent posts:\n- Why we built DockPilot: our new yard-scheduling tool cut truck wait times at the gate from 90 minutes to 25.\n- Notes on leaving Harborline after this year's layoffs, which affected 200 of my former colleagues.\n- What I learned from the supplier lawsuit at my old job."
     }
    ],
    "llm": {
-    "resolve_identity": {
-     "candidates": [
-      {
-       "full_name": "Alex Chen",
-       "person_summary": "VP of Operations at Nova Robotics, a warehouse automation company.",
-       "title": "VP of Operations",
-       "company_name": "Nova Robotics",
-       "domain": "novarobotics.example",
-       "evidence_urls": [
-        "https://news.example.com/nova-robotics-reno"
-       ],
-       "confidence": 0.55
-      },
-      {
-       "full_name": "Alex Chen",
-       "person_summary": "Founder of Nova Health Labs, a telehealth startup.",
-       "title": "Founder",
-       "company_name": "Nova Health Labs",
-       "domain": null,
-       "evidence_urls": [
-        "https://health.example.com/nova-health-telehealth"
-       ],
-       "confidence": 0.5
-      }
-     ]
-    },
     "extract_signals": {
      "signals": [
       {
        "source_index": 0,
-       "type": "company_news",
-       "about": "company",
-       "claim": "Nova Robotics opened a second facility in Reno, Nevada.",
-       "evidence_snippet": "Nova Robotics opened a second facility in Reno, Nevada this month.",
+       "type": "role_change",
+       "about": "person",
+       "claim": "Daniel joined Quayside Ports as VP of Operations in September, after six years at Harborline Logistics.",
+       "evidence_snippet": "In September I joined Quayside Ports as VP of Operations, after six years at Harborline Logistics.",
        "published_at": null
       },
       {
        "source_index": 0,
        "type": "person_content",
        "about": "person",
-       "claim": "Alex Chen said Nova Robotics doubled its deployment team this year to keep up with customer installs.",
-       "evidence_snippet": "\"We doubled our deployment team this year to keep up with customer installs,\" said Alex Chen",
+       "claim": "Daniel wrote that DockPilot, Quayside's new yard-scheduling tool, cut truck wait times at the gate from 90 minutes to 25.",
+       "evidence_snippet": "Why we built DockPilot: our new yard-scheduling tool cut truck wait times at the gate from 90 minutes to 25.",
        "published_at": null
       },
       {
-       "source_index": 2,
-       "type": "hiring",
+       "source_index": 0,
+       "type": "company_news",
        "about": "company",
-       "claim": "Nova Robotics is hiring Field Deployment Engineers and an Operations Program Manager.",
-       "evidence_snippet": "Nova Robotics is hiring Field Deployment Engineers and an Operations Program Manager.",
+       "claim": "Harborline Logistics had layoffs this year affecting 200 employees.",
+       "evidence_snippet": "Notes on leaving Harborline after this year's layoffs, which affected 200 of my former colleagues.",
+       "published_at": null
+      },
+      {
+       "source_index": 0,
+       "type": "company_news",
+       "about": "company",
+       "claim": "Daniel's former employer was involved in a supplier lawsuit.",
+       "evidence_snippet": "What I learned from the supplier lawsuit at my old job.",
        "published_at": null
       }
      ]
@@ -379,323 +270,41 @@
       },
       {
        "label": "S2",
-       "specificity": 0.8,
-       "relevance": 0.9
-      },
-      {
-       "label": "S3",
-       "specificity": 0.7,
-       "relevance": 0.6
-      }
-     ]
-    },
-    "fit_check": {
-     "fit": "good",
-     "reason": "Nova Robotics is a B2B robotics company and Alex Chen runs operations, which is in the ICP."
-    },
-    "draft": {
-     "subject": "Doubling the deployment team",
-     "body": "Hi Alex,\n\nYou mentioned Nova Robotics doubled its deployment team this year to keep up with customer installs. With a second facility now open in Reno, a lot of install detail lives in phone calls between field teams and customers.\n\nFieldnote records ops calls and turns them into CRM-ready notes and follow-ups automatically, so nothing from an install call gets lost.\n\nOpen to a 15-minute call next week?\n\nJordan Lee\nAccount Executive, Fieldnote",
-     "claims": [
-      {
-       "sentence": "You mentioned Nova Robotics doubled its deployment team this year to keep up with customer installs.",
-       "signal_ids": [
-        "S2"
-       ]
-      },
-      {
-       "sentence": "With a second facility now open in Reno, a lot of install detail lives in phone calls between field teams and customers.",
-       "signal_ids": [
-        "S1"
-       ]
-      },
-      {
-       "sentence": "Fieldnote records ops calls and turns them into CRM-ready notes and follow-ups automatically, so nothing from an install call gets lost.",
-       "signal_ids": []
-      },
-      {
-       "sentence": "Open to a 15-minute call next week?",
-       "signal_ids": []
-      }
-     ]
-    }
-   }
-  },
-  {
-   "key": "2",
-   "scenario": "Person with almost no public footprint",
-   "name": "Priya Raman",
-   "company": "Tidewell Studio",
-   "profile": "Fieldnote (SaaS)",
-   "expected": "insufficient_signal",
-   "sources": [
-    {
-     "url": "https://directory.example/tidewell-studio",
-     "title": "Tidewell Studio - Business directory listing",
-     "days_ago": null,
-     "score": 0.4,
-     "content": "Tidewell Studio. Design services. Team members: Priya Raman."
-    },
-    {
-     "url": "https://tidewellstudio.example",
-     "title": "Tidewell Studio",
-     "days_ago": null,
-     "score": 0.35,
-     "content": "Tidewell Studio. Small design practice. Team: Priya Raman, Tom Ellis."
-    }
-   ],
-   "llm": {
-    "resolve_identity": {
-     "candidates": [
-      {
-       "full_name": "Priya Raman",
-       "person_summary": "Listed as a team member of Tidewell Studio, a design services business.",
-       "title": null,
-       "company_name": "Tidewell Studio",
-       "domain": null,
-       "evidence_urls": [
-        "https://directory.example/tidewell-studio",
-        "https://tidewellstudio.example"
-       ],
-       "confidence": 0.72
-      }
-     ]
-    },
-    "extract_signals": {
-     "signals": [
-      {
-       "source_index": 0,
-       "type": "other",
-       "about": "company",
-       "claim": "Tidewell Studio offers design services.",
-       "evidence_snippet": "Tidewell Studio. Design services.",
-       "published_at": null
-      }
-     ]
-    },
-    "rank_signals": {
-     "judgements": [
-      {
-       "label": "S1",
-       "specificity": 0.1,
-       "relevance": 0.15
-      }
-     ]
-    },
-    "fit_check": {
-     "fit": "weak",
-     "reason": "Too little information to judge fit."
-    },
-    "draft": {
-     "subject": "n/a",
-     "body": "n/a",
-     "claims": []
-    }
-   }
-  },
-  {
-   "key": "3",
-   "scenario": "Top news is layoffs / lawsuit, and the person changed jobs",
-   "name": "Daniel Brooks",
-   "company": "Harborline Logistics",
-   "profile": "Fieldnote (SaaS)",
-   "expected": "drafted",
-   "sources": [
-    {
-     "url": "https://news.example.com/harborline-layoffs",
-     "title": "Harborline Logistics cuts 200 jobs amid freight slowdown",
-     "days_ago": 14,
-     "score": 0.95,
-     "content": "Harborline Logistics announced layoffs affecting 200 employees on Tuesday, citing a prolonged freight slowdown."
-    },
-    {
-     "url": "https://news.example.com/quayside-names-brooks",
-     "title": "Quayside Robotics names Daniel Brooks VP of Operations",
-     "days_ago": 33,
-     "score": 0.9,
-     "content": "Quayside Robotics has appointed Daniel Brooks, previously director of operations at Harborline Logistics, as its new VP of Operations. Brooks will lead the rollout of Quayside's dock automation systems across 12 customer sites."
-    },
-    {
-     "url": "https://news.example.com/quayside-supplier-suit",
-     "title": "Quayside Robotics faces lawsuit from former supplier",
-     "days_ago": 20,
-     "score": 0.7,
-     "content": "A former supplier has filed a lawsuit against Quayside Robotics over unpaid invoices."
-    },
-    {
-     "url": "https://quayside.example/blog/dockpilot",
-     "title": "Introducing DockPilot",
-     "days_ago": 9,
-     "score": 0.65,
-     "content": "Quayside Robotics today launched DockPilot, a system that schedules dock doors and yard trucks automatically for mid-size warehouses."
-    },
-    {
-     "url": "https://www.linkedin.com/in/daniel-brooks-demo",
-     "title": "Daniel Brooks - VP of Operations - Quayside Robotics | LinkedIn",
-     "days_ago": null,
-     "score": 0.5,
-     "content": "Daniel Brooks. VP of Operations at Quayside Robotics. Talks about warehouse automation rollouts and dock scheduling. Previously Harborline Logistics."
-    }
-   ],
-   "llm": {
-    "resolve_identity": {
-     "candidates": [
-      {
-       "full_name": "Daniel Brooks",
-       "person_summary": "Former director of operations at Harborline Logistics, now VP of Operations at Quayside Robotics.",
-       "title": "VP of Operations",
-       "company_name": "Harborline Logistics",
-       "domain": "quayside.example",
-       "evidence_urls": [
-        "https://news.example.com/quayside-names-brooks",
-        "https://www.linkedin.com/in/daniel-brooks-demo"
-       ],
-       "confidence": 0.86,
-       "left_company": true,
-       "current_company": "Quayside Robotics"
-      }
-     ]
-    },
-    "extract_signals": {
-     "signals": [
-      {
-       "source_index": 0,
-       "type": "company_news",
-       "about": "company",
-       "claim": "Harborline Logistics announced layoffs affecting 200 employees.",
-       "evidence_snippet": "Harborline Logistics announced layoffs affecting 200 employees on Tuesday",
-       "published_at": null
-      },
-      {
-       "source_index": 1,
-       "type": "role_change",
-       "about": "person",
-       "claim": "Daniel Brooks joined Quayside Robotics as VP of Operations after serving as director of operations at Harborline Logistics.",
-       "evidence_snippet": "has appointed Daniel Brooks, previously director of operations at Harborline Logistics, as its new VP of Operations",
-       "published_at": null
-      },
-      {
-       "source_index": 2,
-       "type": "company_news",
-       "about": "company",
-       "claim": "A former supplier filed a lawsuit against Quayside Robotics over unpaid invoices.",
-       "evidence_snippet": "A former supplier has filed a lawsuit against Quayside Robotics over unpaid invoices.",
-       "published_at": null
-      },
-      {
-       "source_index": 3,
-       "type": "product_launch",
-       "about": "company",
-       "claim": "Quayside Robotics launched DockPilot, which schedules dock doors and yard trucks automatically for mid-size warehouses.",
-       "evidence_snippet": "today launched DockPilot, a system that schedules dock doors and yard trucks automatically for mid-size warehouses",
-       "published_at": null
-      },
-      {
-       "source_index": 1,
-       "type": "role_change",
-       "about": "person",
-       "claim": "Daniel Brooks will lead the rollout of Quayside's dock automation systems across 12 customer sites.",
-       "evidence_snippet": "Brooks will lead the rollout of Quayside's dock automation systems across 12 customer sites.",
-       "published_at": null
-      },
-      {
-       "source_index": 4,
-       "type": "interest",
-       "about": "person",
-       "claim": "Daniel Brooks posts about warehouse automation rollouts and dock scheduling.",
-       "evidence_snippet": "Talks about warehouse automation rollouts and dock scheduling.",
-       "published_at": null
-      }
-     ]
-    },
-    "rank_signals": {
-     "judgements": [
-      {
-       "label": "S1",
        "specificity": 0.9,
-       "relevance": 0.2,
-       "sensitive": true,
-       "sensitive_reason": "layoffs at former employer"
-      },
-      {
-       "label": "S2",
-       "specificity": 0.8,
-       "relevance": 0.85
+       "relevance": 0.9
       },
       {
        "label": "S3",
        "specificity": 0.8,
        "relevance": 0.1,
        "sensitive": true,
-       "sensitive_reason": "lawsuit"
+       "sensitive_reason": "layoffs"
       },
       {
        "label": "S4",
-       "specificity": 0.9,
-       "relevance": 0.7
-      },
-      {
-       "label": "S5",
-       "specificity": 0.85,
-       "relevance": 0.8
-      },
-      {
-       "label": "S6",
-       "specificity": 0.6,
-       "relevance": 0.8
+       "specificity": 0.5,
+       "relevance": 0.1,
+       "sensitive": true,
+       "sensitive_reason": "legal dispute"
       }
      ]
     },
-    "fit_check": {
-     "fit": "good",
-     "reason": "Quayside Robotics is a B2B robotics company and Daniel Brooks leads operations there, which matches the ICP."
-    },
     "draft": {
-     "subject": "Congrats on the Quayside move",
-     "body": "Hi Daniel,\n\nCongrats on joining Quayside Robotics as VP of Operations. Leading the rollout of dock automation across 12 customer sites means a lot of calls with site managers, and the details from those calls rarely end up anywhere useful.\n\nFieldnote records ops calls and turns them into CRM-ready notes and follow-ups automatically.\n\nWould a 15-minute call next week be useful?\n\nJordan Lee\nAccount Executive, Fieldnote",
+     "subject": "",
+     "body": "Hi Daniel, I read your post on DockPilot cutting gate wait times from 90 minutes to 25. I'm a CS student who built a Python ETL pipeline for a campus lab, and scheduling problems like this are what I want to work on. Is the DockPilot team open to a backend intern this summer?\n\nRia Sharma",
      "claims": [
       {
-       "sentence": "Congrats on joining Quayside Robotics as VP of Operations.",
+       "sentence": "Hi Daniel, I read your post on DockPilot cutting gate wait times from 90 minutes to 25.",
        "signal_ids": [
         "S2"
        ]
       },
       {
-       "sentence": "Leading the rollout of dock automation across 12 customer sites means a lot of calls with site managers, and the details from those calls rarely end up anywhere useful.",
-       "signal_ids": [
-        "S5"
-       ]
-      },
-      {
-       "sentence": "Fieldnote records ops calls and turns them into CRM-ready notes and follow-ups automatically.",
+       "sentence": "I'm a CS student who built a Python ETL pipeline for a campus lab, and scheduling problems like this are what I want to work on.",
        "signal_ids": []
       },
       {
-       "sentence": "Would a 15-minute call next week be useful?",
-       "signal_ids": []
-      }
-     ]
-    },
-    "draft_S4": {
-     "subject": "DockPilot launch",
-     "body": "Hi Daniel,\n\nI saw Quayside Robotics launched DockPilot, which schedules dock doors and yard trucks automatically for mid-size warehouses. Launches like that mean a wave of customer onboarding calls.\n\nFieldnote records those calls and turns them into CRM-ready notes and follow-ups automatically.\n\nWould a 15-minute call next week be useful?\n\nJordan Lee\nAccount Executive, Fieldnote",
-     "claims": [
-      {
-       "sentence": "I saw Quayside Robotics launched DockPilot, which schedules dock doors and yard trucks automatically for mid-size warehouses.",
-       "signal_ids": [
-        "S4"
-       ]
-      },
-      {
-       "sentence": "Launches like that mean a wave of customer onboarding calls.",
-       "signal_ids": []
-      },
-      {
-       "sentence": "Fieldnote records those calls and turns them into CRM-ready notes and follow-ups automatically.",
-       "signal_ids": []
-      },
-      {
-       "sentence": "Would a 15-minute call next week be useful?",
+       "sentence": "Is the DockPilot team open to a backend intern this summer?",
        "signal_ids": []
       }
      ]
@@ -703,71 +312,30 @@
    }
   },
   {
-   "key": "4",
-   "scenario": "Prospect is a competitor of the sender",
-   "name": "Sam Ortega",
-   "company": "Echoline AI",
-   "profile": "Fieldnote (SaaS)",
-   "expected": "disqualified",
+   "key": "wrong-link",
+   "name": "Priya Raman",
+   "company": "Tidewell Studio",
+   "scenario": "The website link doesn't mention her and LinkedIn is blocked, so Hookline refuses to write rather than guess.",
+   "linkedin_url": "https://www.linkedin.com/in/priya-raman-demo",
+   "website_url": "https://tidewellstudio.example",
+   "paste": "",
+   "sender_name": "Ria Sharma",
+   "sender_context": "CS undergraduate. Built a Python ETL pipeline that processes 2M rows a day for a campus research lab; comfortable with FastAPI, Postgres and React.",
+   "goal": "Ask about a design-engineering internship",
+   "message_type": "email",
+   "expected": "insufficient_signal",
    "sources": [
     {
-     "url": "https://news.example.com/echoline-summaries",
-     "title": "Echoline AI launches meeting summaries for sales teams",
-     "days_ago": 15,
-     "score": 0.9,
-     "content": "Echoline AI, co-founded by Sam Ortega, launched automatic meeting summaries and CRM sync for sales teams."
+     "url": "https://www.linkedin.com/in/priya-raman-demo",
+     "blocked": true,
+     "content": ""
     },
     {
-     "url": "https://echoline.example/about",
-     "title": "About Echoline AI",
-     "days_ago": null,
-     "score": 0.5,
-     "content": "Echoline AI - About. Founded by Sam Ortega and Lee Park. AI meeting summaries for sales teams."
+     "url": "https://tidewellstudio.example",
+     "content": "Title: Tidewell Studio\n\nBrand identity and packaging design for independent food makers. Get in touch: hello@tidewellstudio.example"
     }
    ],
-   "llm": {
-    "resolve_identity": {
-     "candidates": [
-      {
-       "full_name": "Sam Ortega",
-       "person_summary": "Co-founder of Echoline AI, which makes AI meeting summaries for sales teams.",
-       "title": "Co-founder",
-       "company_name": "Echoline AI",
-       "domain": null,
-       "evidence_urls": [
-        "https://news.example.com/echoline-summaries",
-        "https://echoline.example/about"
-       ],
-       "confidence": 0.9
-      }
-     ]
-    },
-    "extract_signals": {
-     "signals": [
-      {
-       "source_index": 0,
-       "type": "product_launch",
-       "about": "company",
-       "claim": "Echoline AI launched automatic meeting summaries and CRM sync for sales teams.",
-       "evidence_snippet": "launched automatic meeting summaries and CRM sync for sales teams",
-       "published_at": null
-      }
-     ]
-    },
-    "rank_signals": {
-     "judgements": [
-      {
-       "label": "S1",
-       "specificity": 0.8,
-       "relevance": 0.5
-      }
-     ]
-    },
-    "fit_check": {
-     "fit": "disqualify",
-     "reason": "Echoline AI sells AI meeting summaries with CRM sync for sales teams - a direct competitor of Fieldnote, and meeting-notes vendors are on the exclusion list."
-    }
-   }
+   "llm": {}
   }
  ]
 }

@@ -15,4 +15,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=web /web/dist /app/static
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+# No --proxy-headers: app/security.py reads X-Forwarded-For from the right (TRUSTED_PROXY_HOPS),
+# so a client can't spoof its IP to dodge the per-IP limit.
+RUN useradd --create-home appuser && chown -R appuser /app
+USER appuser
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-server-header"]

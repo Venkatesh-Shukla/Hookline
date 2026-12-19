@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Claim, Draft, Signal } from "../api";
+import type { Claim, Draft, MessageType, Signal } from "../api";
 import { Badge, fmtPct } from "../ui";
 
 interface Props {
   draft: Draft;
   signals: Signal[];
+  messageType: MessageType;
   personalisation: string | null;
   confidence: number | null;
   approved: boolean;
@@ -69,8 +70,9 @@ export default function DraftEditor(p: Props) {
     [signals, draft.hook_signal_id],
   );
 
+  const isNote = p.messageType === "linkedin";
   async function copy() {
-    await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
+    await navigator.clipboard.writeText(isNote ? body : `Subject: ${subject}\n\n${body}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
@@ -80,23 +82,27 @@ export default function DraftEditor(p: Props) {
     <div className="card overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-slate-100 bg-slate-50/60">
         <div className="text-sm font-medium text-slate-900">Draft v{draft.version}</div>
-        {p.personalisation && <Badge tone={p.personalisation === "person" ? "indigo" : "slate"}>{p.personalisation}-level personalisation</Badge>}
+        {p.personalisation && <Badge tone={p.personalisation === "person" ? "indigo" : "slate"}>{p.personalisation === "person" ? "about them personally" : "about their company"}</Badge>}
         {p.confidence != null && <Badge tone={p.confidence >= 0.75 ? "emerald" : "amber"}>confidence {fmtPct(p.confidence)}</Badge>}
         {unsupported.length > 0 ? <Badge tone="rose">{unsupported.length} unverified sentence{unsupported.length > 1 ? "s" : ""}</Badge>
           : <Badge tone="emerald">all claims verified</Badge>}
         {isEdited && <Badge>edited</Badge>}
         {p.approved && <Badge tone="emerald">✓ approved</Badge>}
-        <span className="ml-auto text-xs text-slate-400">{draft.checks?.word_count ?? "—"} words</span>
+        <span className={`ml-auto text-xs ${isNote && body.length > 300 ? "text-red-600 font-medium" : "text-slate-400"}`}>
+          {isNote ? `${body.length} / 300 characters` : `${draft.checks?.word_count ?? "—"} words`}
+        </span>
       </div>
 
       <div className="p-5 space-y-3">
-        <div>
-          <label className="label">Subject</label>
-          <input className="input font-medium" value={subject} onChange={(e) => setSubject(e.target.value)} />
-        </div>
+        {!isNote && (
+          <div>
+            <label className="label">Subject</label>
+            <input className="input font-medium" value={subject} onChange={(e) => setSubject(e.target.value)} />
+          </div>
+        )}
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="label !mb-0">Body {!editing && <span className="font-normal text-slate-400">— hover a sentence to see its source</span>}</label>
+            <label className="label !mb-0">{isNote ? "Note" : "Body"} {!editing && <span className="font-normal text-slate-400">— hover a sentence to see its source</span>}</label>
             <button className="text-xs text-indigo-600 hover:underline" onClick={async () => {
               if (editing) await p.onSave(body);
               setEditing(!editing);
@@ -109,11 +115,11 @@ export default function DraftEditor(p: Props) {
               {isEdited ? body : annotate(draft.body, claims, p.onHover)}
             </div>
           )}
-          {isEdited && !editing && <div className="text-xs text-slate-400 mt-1">Edited text isn't re-verified — source highlights apply to the original draft.</div>}
+          {isEdited && !editing && <div className="text-xs text-slate-400 mt-1">Edited text isn't re-checked. Source highlights apply to the original draft.</div>}
         </div>
         {unsupported.length > 0 && (
           <div className="rounded-lg bg-red-50 border border-red-100 p-3 text-sm text-red-800">
-            <div className="font-medium">Review before sending — these couldn't be verified against sources:</div>
+            <div className="font-medium">Review before sending. These couldn't be verified against the sources:</div>
             <ul className="list-disc pl-5 mt-1">{unsupported.map((c, i) => <li key={i}>{c.sentence} <span className="text-red-600/70">({c.note})</span></li>)}</ul>
           </div>
         )}
@@ -135,8 +141,8 @@ export default function DraftEditor(p: Props) {
           )}
         </div>
         <button className="btn-ghost" onClick={copy}>{copied ? "Copied ✓" : "Copy"}</button>
-        <a className="btn-ghost" href={mailto}>Open in mail app</a>
-        <span className="ml-auto text-xs text-slate-400">Hookline never sends — you do.</span>
+        {!isNote && <a className="btn-ghost" href={mailto}>Open in mail app</a>}
+        <span className="ml-auto text-xs text-slate-400">Hookline never sends anything: you do.</span>
       </div>
     </div>
   );

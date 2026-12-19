@@ -1,4 +1,4 @@
-"""Stage 3: LLM extracts signals; code drops any whose snippet is not verbatim in the source."""
+"""Stage 2: LLM extracts signals; code drops any whose snippet is not verbatim in the source."""
 from __future__ import annotations
 
 import re
@@ -32,13 +32,9 @@ async def run(ctx: RunContext) -> StageResult:
         return StageResult("skipped", "No sources to extract from", {"signals": [], "dropped": 0})
 
     block = "\n\n".join(
-        f"[SOURCE {i}] {s['title']} | {s['url']} | published: {s['published_at'] or 'unknown'}"
-        f"{' | search snippet only' if s.get('snippet_only') else ''}\n{s['text']}"
-        for i, s in enumerate(ctx.sources))
-    ident = ctx.identity or {}
+        f"[SOURCE {i}] {s['title']} | {s['url']}\n{s['text']}" for i, s in enumerate(ctx.sources))
     out = await complete_json(ctx, "extract_signals", {
-        "name": ctx.prospect_name, "title": ident.get("title") or "unknown role",
-        "company": ident.get("company_name") or ctx.prospect_company, "sources": block,
+        "name": ctx.prospect_name, "company": ctx.prospect_company or "unknown", "sources": block,
     }, ExtractOut)
 
     kept, dropped = [], []
@@ -61,7 +57,7 @@ async def run(ctx: RunContext) -> StageResult:
                 run_id=ctx.run_id, label=f"S{i}",
                 type="pasted_context" if is_pasted and sig.type == "other" else sig.type,
                 about=sig.about, claim=sig.claim, evidence_snippet=snippet, source_url=src["url"],
-                source_title=src["title"], published_at=(sig.published_at or src.get("published_at") or None),
+                source_title=src["title"], published_at=sig.published_at or None,
             ))
         s.commit()
 
@@ -69,5 +65,5 @@ async def run(ctx: RunContext) -> StageResult:
     payload = {"signals": signals, "dropped": len(dropped), "dropped_detail": dropped}
     summary = f"{len(signals)} signals extracted"
     if dropped:
-        summary += f", {len(dropped)} dropped (snippet not verbatim)"
+        summary += f", {len(dropped)} dropped (quote not found word for word in the page)"
     return StageResult("ok" if signals else "warn", summary, payload)

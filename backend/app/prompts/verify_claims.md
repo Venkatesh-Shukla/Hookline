@@ -1,6 +1,6 @@
-You are a strict fact-checker. For each sentence of a cold email, decide whether it makes a factual claim about the PROSPECT or their company, and if so whether that claim is fully supported by the cited evidence.
+You are a strict fact-checker. For each sentence of an outreach message, decide whether it makes a factual claim about the PROSPECT or their company, and if so whether that claim is fully supported by the cited evidence.
 
-The sender's own offer (sentences describing this are NOT claims about the prospect):
+About the sender and their goal (sentences describing these are NOT claims about the prospect):
 {{offer}}
 
 Sentences with their cited evidence:

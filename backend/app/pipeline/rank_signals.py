@@ -1,4 +1,4 @@
-"""Stage 4: score signals, exclude sensitive ones, pick the hook + runners-up."""
+"""Stage 3: score facts, exclude sensitive ones, pick the hook + runners-up."""
 from __future__ import annotations
 
 import datetime as dt
@@ -12,7 +12,6 @@ from ..schemas import RankOut
 from .base import StageResult, load_signals, prompt_signal
 
 MIN_TOTAL = 0.35
-COMPANY_FALLBACK_MIN = 0.25
 
 # Code-side backstop: these topics are never used as hooks, whatever the model says.
 SENSITIVE_PATTERNS = {
@@ -55,16 +54,15 @@ def total_score(sc: dict) -> float:
 
 async def run(ctx: RunContext) -> StageResult:
     signals = load_signals(ctx.run_id)
-    searched = "company news, funding, hiring, launches, and the person's interviews/talks/posts"
     if not signals:
-        return StageResult("fail", "No usable signals", {"ranked": [], "excluded": []},
+        return StageResult("fail", "No usable facts", {"ranked": [], "excluded": []},
                            stop_status="insufficient_signal",
-                           final_reason=(f"Searched {searched} but found no verifiable facts. Rather than invent "
-                                         "personalisation, Hookline stopped. Try pasting a recent post or their "
-                                         "LinkedIn About section, or add the company domain."))
+                           final_reason=("No verifiable facts about this person were found in the pages read. "
+                                         "Rather than invent personalisation, Hookline stopped. Try pasting "
+                                         "their LinkedIn About section or a recent post."))
 
     out = await complete_json(ctx, "rank_signals", {
-        "profile": ctx.profile, "identity": ctx.identity or {},
+        "sender": ctx.profile, "prospect": {"name": ctx.prospect_name, "company": ctx.prospect_company},
         "signals": [prompt_signal(s) for s in signals],
     }, RankOut)
     judged = {j.label: j for j in out.judgements}
@@ -97,25 +95,18 @@ async def run(ctx: RunContext) -> StageResult:
     ranked.sort(key=lambda x: -x["total_score"])
     payload = {"ranked": ranked, "excluded": excluded}
     if not ranked:
-        return StageResult("fail", f"All {len(excluded)} signals were sensitive and excluded", payload,
+        return StageResult("fail", f"All {len(excluded)} facts were sensitive and excluded", payload,
                            stop_status="insufficient_signal",
                            final_reason=("Every fact found touched a sensitive topic (e.g. layoffs or legal "
-                                         "issues), which Hookline never uses as a hook. Paste a recent post or "
-                                         "add context to give it something appropriate to reference."))
-
+                                         "issues), which Hookline never uses as a hook. Paste something else "
+                                         "they've written to give it an appropriate starting point."))
     best = ranked[0]
     if best["total_score"] < MIN_TOTAL:
-        # a company-level fallback must still be a concrete, relevant fact (baseline scores alone don't count)
-        company_fb = [x for x in ranked if x["about"] == "company" and x["total_score"] >= COMPANY_FALLBACK_MIN
-                      and x["scores"]["specificity"] >= 0.5 and x["scores"]["relevance"] >= 0.4]
-        if not company_fb:
-            return StageResult("fail", f"Best signal scored {best['total_score']:.2f} (< {MIN_TOTAL})", payload,
-                               stop_status="insufficient_signal",
-                               final_reason=(f"Searched {searched}. The strongest fact found was weak "
-                                             f"(\"{best['claim']}\", score {best['total_score']:.2f}), so no draft "
-                                             "was written. Paste a recent post, talk, or their LinkedIn About to "
-                                             "give Hookline a real hook."))
-        best = company_fb[0]
+        return StageResult("fail", f"Best fact scored {best['total_score']:.2f} (< {MIN_TOTAL})", payload,
+                           stop_status="insufficient_signal",
+                           final_reason=(f"The strongest fact found was weak (\"{best['claim']}\", score "
+                                         f"{best['total_score']:.2f}), so no message was written. Paste a recent "
+                                         "post or their LinkedIn About to give Hookline a real hook."))
 
     level = "person" if best["about"] == "person" else "company"
     with SessionLocal() as s:
@@ -126,6 +117,4 @@ async def run(ctx: RunContext) -> StageResult:
     runners = [x for x in ranked if x["id"] != best["id"]][:2]
     payload.update(chosen=best, runners_up=runners, personalisation_level=level)
     ex = f", {len(excluded)} excluded as sensitive" if excluded else ""
-    if level == "company" and not any(x["about"] == "person" for x in ranked):
-        return StageResult("warn", f"Company-level personalisation only — hook: {best['type']}{ex}", payload)
-    return StageResult("ok", f"Hook: {best['type']} ({best['total_score']:.2f}){ex}", payload)
+    return StageResult("ok", f"Hook: {best['type'].replace('_', ' ')} ({best['total_score']:.2f}){ex}", payload)

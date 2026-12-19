@@ -9,13 +9,15 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 
 from ..config import settings
+from ..context import find_fixture
 from ..db import SessionLocal
 from ..events import DONE, emit, event_dict, subscribe, unsubscribe
-from ..models import Draft, Run, RunEvent, SenderProfile, Signal, utcnow
+from ..models import Draft, Run, RunEvent, Signal, utcnow
 from ..pipeline.base import signal_dict
-from ..pipeline.resolve_identity import identity_from_candidate, save_identity
+from ..pipeline.read_links import validate_linkedin, validate_website
 from ..pipeline.runner import start_background
-from ..schemas import DraftPatch, RegenerateIn, ResolveIn, RunCreate
+from ..schemas import DraftPatch, RegenerateIn, RunCreate
+from ..security import client_ip, has_code, require_code
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
 ACTIVE = {"queued", "running"}
@@ -29,13 +31,14 @@ def run_dict(r: Run, hook_type: str | None = None) -> dict:
     return {
         "id": r.id, "created_at": _iso(r.created_at), "finished_at": _iso(r.finished_at),
         "prospect_name": r.prospect_name, "prospect_company": r.prospect_company,
-        "prospect_domain": r.prospect_domain, "pasted_context": r.pasted_context,
-        "sender_profile_id": r.sender_profile_id, "status": r.status, "final_reason": r.final_reason,
+        "linkedin_url": r.linkedin_url, "website_url": r.website_url, "pasted_context": r.pasted_context,
+        "sender_name": r.sender_name, "goal": r.goal, "message_type": r.message_type or "email",
+        "status": r.status, "final_reason": r.final_reason,
         "confidence": r.confidence, "personalisation_level": r.personalisation_level,
-        "resolved_identity": r.resolved_identity, "chosen_signal_id": r.chosen_signal_id,
-        "llm_tokens_in": r.llm_tokens_in, "llm_tokens_out": r.llm_tokens_out,
-        "search_calls": r.search_calls, "fetch_calls": r.fetch_calls,
+        "chosen_signal_id": r.chosen_signal_id,
+        "llm_tokens_in": r.llm_tokens_in, "llm_tokens_out": r.llm_tokens_out, "fetch_calls": r.fetch_calls,
         "est_cost_usd": r.est_cost_usd, "duration_ms": r.duration_ms, "hook_type": hook_type,
+        "is_demo": bool(r.is_demo),
     }
 
 
@@ -45,28 +48,44 @@ def draft_dict(d: Draft) -> dict:
             "edited_body": d.edited_body, "approved_at": _iso(d.approved_at), "created_at": _iso(d.created_at)}
 
 
-def _client_ip(req: Request) -> str:
-    fwd = req.headers.get("x-forwarded-for")
-    return fwd.split(",")[0].strip() if fwd else (req.client.host if req.client else "unknown")
+def _count(s, *where) -> int:
+    return s.scalar(select(func.count(Run.id)).where(*where)) or 0
+
+
+def _clean(v: str | None) -> str | None:
+    v = (v or "").strip()
+    return v or None
 
 
 @router.post("")
 async def create_run(body: RunCreate, request: Request):
-    if settings.access_code and body.access_code != settings.access_code:
-        raise HTTPException(401, "Invalid access code.")
-    ip = _client_ip(request)
+    linkedin, website, paste = _clean(body.linkedin_url), _clean(body.website_url), _clean(body.pasted_context)
+    if not (linkedin or website or paste):
+        raise HTTPException(400, "Add a LinkedIn link, a website link, or paste some text about the person.")
+    for err in (linkedin and validate_linkedin(linkedin), website and validate_website(website)):
+        if err:
+            raise HTTPException(400, err)
+
+    is_demo = settings.demo_mode or find_fixture(body.prospect_name, [linkedin, website]) is not None
+    owner = has_code(request) and bool(settings.access_code)  # the owner's hidden code skips the daily caps
+    ip = client_ip(request)
     since = utcnow() - dt.timedelta(days=1)
     with SessionLocal() as s:
-        if not s.get(SenderProfile, body.sender_profile_id):
-            raise HTTPException(404, "Sender profile not found.")
-        n = s.scalar(select(func.count(Run.id)).where(Run.client_ip == ip, Run.created_at >= since)) or 0
-        if n >= settings.daily_run_limit_per_ip:
-            raise HTTPException(429, f"Daily limit reached ({settings.daily_run_limit_per_ip} runs per day). "
-                                     "Please come back tomorrow.")
-        r = Run(prospect_name=body.prospect_name.strip(), prospect_company=body.prospect_company.strip(),
-                prospect_domain=(body.prospect_domain or "").strip() or None,
-                pasted_context=(body.pasted_context or "").strip() or None,
-                sender_profile_id=body.sender_profile_id, client_ip=ip)
+        if not owner:
+            if _count(s, Run.client_ip == ip, Run.created_at >= since) >= settings.daily_run_limit_per_ip:
+                raise HTTPException(429, "You've reached today's limit. Please come back tomorrow.")
+            if not is_demo:
+                mine = _count(s, Run.client_ip == ip, Run.is_demo.is_(False), Run.created_at >= since)
+                if mine >= settings.daily_live_runs_per_ip:
+                    raise HTTPException(429, f"You've used today's {settings.daily_live_runs_per_ip} free runs on "
+                                             "real profiles. The built-in examples still work, or come back tomorrow.")
+                if _count(s, Run.is_demo.is_(False), Run.created_at >= since) >= settings.daily_live_run_limit:
+                    raise HTTPException(429, "Today's free runs on real profiles are used up. Try a built-in "
+                                             "example, or come back tomorrow.")
+        r = Run(prospect_name=body.prospect_name.strip(), prospect_company=(body.prospect_company or "").strip(),
+                linkedin_url=linkedin, website_url=website, pasted_context=paste,
+                sender_name=body.sender_name.strip(), sender_context=body.sender_context.strip(),
+                goal=body.goal.strip(), message_type=body.message_type, client_ip=ip, is_demo=is_demo)
         s.add(r)
         s.commit()
         run_id = r.id
@@ -75,15 +94,18 @@ async def create_run(body: RunCreate, request: Request):
 
 
 @router.get("")
-def list_runs(status: str | None = None, q: str | None = None, limit: int = 100):
+def list_runs(request: Request, status: str | None = None, q: str | None = None, limit: int = 100):
     with SessionLocal() as s:
-        stmt = select(Run, Signal.type).outerjoin(Signal, Signal.id == Run.chosen_signal_id)
+        stmt = (select(Run, Signal.type).outerjoin(Signal, Signal.id == Run.chosen_signal_id)
+                .where(Run.sender_name.is_not(None)))  # hide runs made by the v1 pipeline
+        if not has_code(request):  # visitors see the built-in examples and their own runs, nobody else's
+            stmt = stmt.where(or_(Run.is_demo.is_(True), Run.client_ip == client_ip(request)))
         if status:
             stmt = stmt.where(Run.status == status)
         if q:
             like = f"%{q}%"
             stmt = stmt.where(or_(Run.prospect_name.ilike(like), Run.prospect_company.ilike(like)))
-        rows = s.execute(stmt.order_by(Run.created_at.desc()).limit(min(limit, 500))).all()
+        rows = s.execute(stmt.order_by(Run.created_at.desc()).limit(max(1, min(limit, 500)))).all()
         return [run_dict(r, t) for r, t in rows]
 
 
@@ -149,33 +171,15 @@ async def stream(run_id: str, request: Request):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@router.post("/{run_id}/resolve")
-async def resolve(run_id: str, body: ResolveIn):
-    with SessionLocal() as s:
-        r = _get_run(s, run_id)
-        if r.status != "needs_input":
-            raise HTTPException(409, "Run is not waiting for input.")
-        cands = (r.resolved_identity or {}).get("pending_candidates") or []
-        if not 0 <= body.candidate_index < len(cands):
-            raise HTTPException(400, "Invalid candidate index.")
-        company = r.prospect_company
-        r.status = "running"
-        s.commit()
-    ident = identity_from_candidate(cands[body.candidate_index], company)
-    save_identity(run_id, ident)
-    title = f"{ident['title']} at " if ident.get("title") else ""
-    emit(run_id, "resolve_identity", "ok", f"You picked {ident['full_name']}, {title}{ident['company_name']}",
-         {"identity": ident, "candidates": cands})
-    start_background(run_id, start_at="gather_signals")
-    return {"ok": True}
-
-
 @router.post("/{run_id}/regenerate")
-async def regenerate(run_id: str, body: RegenerateIn):
+async def regenerate(run_id: str, body: RegenerateIn, request: Request):
     with SessionLocal() as s:
         r = _get_run(s, run_id)
         if r.status in ACTIVE:
             raise HTTPException(409, "Run is still in progress.")
+        n = s.scalar(select(func.count(Draft.id)).where(Draft.run_id == run_id)) or 0
+        if n >= settings.max_drafts_per_run and not (has_code(request) and settings.access_code):
+            raise HTTPException(429, "This run has reached its regeneration limit. Start a new run instead.")
         sig = s.get(Signal, body.signal_id)
         if not sig or sig.run_id != run_id:
             raise HTTPException(404, "Signal not found for this run.")
@@ -197,7 +201,7 @@ def _latest_draft(s, run_id: str) -> Draft:
 
 
 @router.patch("/{run_id}/draft")
-def patch_draft(run_id: str, body: DraftPatch):
+def patch_draft(run_id: str, body: DraftPatch, request: Request):
     with SessionLocal() as s:
         _get_run(s, run_id)
         d = _latest_draft(s, run_id)
@@ -209,8 +213,7 @@ def patch_draft(run_id: str, body: DraftPatch):
 @router.delete("/{run_id}")
 def delete_run(run_id: str, request: Request):
     """Removes a run and everything collected for it (prospect data deletion)."""
-    if settings.access_code and request.headers.get("x-access-code") != settings.access_code:
-        raise HTTPException(401, "Invalid access code.")
+    require_code(request, what="Deleting runs")
     with SessionLocal() as s:
         r = _get_run(s, run_id)
         if r.status in ACTIVE:
@@ -223,7 +226,7 @@ def delete_run(run_id: str, request: Request):
 
 
 @router.post("/{run_id}/approve")
-def approve(run_id: str):
+def approve(run_id: str, request: Request):
     """Marks the draft approved. Hookline never sends email."""
     with SessionLocal() as s:
         r = _get_run(s, run_id)

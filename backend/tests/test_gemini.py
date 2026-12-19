@@ -9,12 +9,16 @@ import pytest
 from app import llm
 from app.config import settings
 from app.context import RunContext
-from app.schemas import FitOut
+from pydantic import BaseModel
 
 
 def _ctx():
-    return RunContext(run_id="test-run", prospect_name="A", prospect_company="B", prospect_domain=None,
-                      pasted_context=None, profile={}, fixture=None)
+    return RunContext(run_id="test-run", prospect_name="A")
+
+
+class FitOut(BaseModel):  # small schema used only to exercise JSON validation
+    fit: str
+    reason: str
 
 
 @pytest.fixture
@@ -60,7 +64,7 @@ def test_rate_limit_then_success(gemini):
 
     install(handler)
     ctx = _ctx()
-    out = asyncio.run(llm.complete_json(ctx, "fit_check", {"profile": {}, "identity": {}, "signals": []}, FitOut))
+    out = asyncio.run(llm.complete_json(ctx, "rank_signals", {"sender": {}, "prospect": {}, "signals": []}, FitOut))
     assert out.fit == "good"
     assert len(calls) == 2
     assert 7.5 in sleeps  # honoured Gemini's retryDelay
@@ -79,7 +83,7 @@ def test_invalid_json_retried_once_then_ok(gemini):
         return _ok({"fit": "weak", "reason": "partial"})
 
     install(handler)
-    out = asyncio.run(llm.complete_json(_ctx(), "fit_check", {"profile": {}, "identity": {}, "signals": []}, FitOut))
+    out = asyncio.run(llm.complete_json(_ctx(), "rank_signals", {"sender": {}, "prospect": {}, "signals": []}, FitOut))
     assert out.fit == "weak" and n["i"] == 2
 
 
@@ -87,7 +91,7 @@ def test_safety_block_gives_readable_error(gemini):
     install, _ = gemini
     install(lambda req: httpx.Response(200, json={"promptFeedback": {"blockReason": "SAFETY"}}))
     with pytest.raises(llm.LLMError, match="SAFETY"):
-        asyncio.run(llm.complete_json(_ctx(), "fit_check", {"profile": {}, "identity": {}, "signals": []}, FitOut))
+        asyncio.run(llm.complete_json(_ctx(), "rank_signals", {"sender": {}, "prospect": {}, "signals": []}, FitOut))
 
 
 def test_daily_quota_fails_fast(gemini):
@@ -95,5 +99,5 @@ def test_daily_quota_fails_fast(gemini):
     install(lambda req: httpx.Response(429, json={"error": {"details": [
         {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "3600s"}]}}))
     with pytest.raises(llm.LLMError, match="quota"):
-        asyncio.run(llm.complete_json(_ctx(), "fit_check", {"profile": {}, "identity": {}, "signals": []}, FitOut))
+        asyncio.run(llm.complete_json(_ctx(), "rank_signals", {"sender": {}, "prospect": {}, "signals": []}, FitOut))
     assert not sleeps  # doesn't sit waiting an hour

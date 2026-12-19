@@ -1,4 +1,4 @@
-"""Stage 6: write the email from the chosen hook."""
+"""Stage 4: write the email or LinkedIn note from the chosen hook."""
 from __future__ import annotations
 
 from sqlalchemy import func, select
@@ -9,6 +9,12 @@ from ..llm import complete_json
 from ..models import Draft, Run
 from ..schemas import DraftOut
 from .base import StageResult, load_signals, prompt_signal
+
+
+EMAIL_RULES = ("Format: a cold EMAIL. Body <= 120 words (excluding signature). Subject <= 7 words, specific, "
+               "no clickbait.")
+LINKEDIN_RULES = ("Format: a LinkedIn connection NOTE. The whole note, signature included, must be <= 300 "
+                  "characters. Set `subject` to an empty string. 2-3 short sentences.")
 
 
 def pick_hook(ctx: RunContext, signals: list[dict]) -> dict | None:
@@ -27,11 +33,17 @@ async def generate(ctx: RunContext, hook: dict, signals: list[dict], feedback: l
     mock_key = "draft_retry" if feedback else f"draft_{hook['label']}"
     if not feedback and ctx.fixture and mock_key not in ctx.fixture.get("llm", {}):
         mock_key = "draft"
+    linkedin = ctx.profile.get("message_type") == "linkedin"
     out = await complete_json(ctx, "draft", {
-        "profile": ctx.profile, "identity": ctx.identity or {}, "hook": prompt_signal(hook),
-        "support": [prompt_signal(x) for x in support] or "(none)", "tone": ctx.profile.get("tone", "warm"),
+        "sender": {k: ctx.profile.get(k) for k in ("sender_name", "about")},
+        "goal": ctx.profile.get("goal") or "start a conversation",
+        "prospect": {"name": ctx.prospect_name, "company": ctx.prospect_company or "unknown"},
+        "hook": prompt_signal(hook), "support": [prompt_signal(x) for x in support] or "(none)",
+        "format": LINKEDIN_RULES if linkedin else EMAIL_RULES,
         "signature": ctx.profile.get("signature", ""), "feedback": fb,
     }, DraftOut, slot="draft", mock_key=mock_key)
+    if linkedin:
+        out.subject = ""
     # Don't trust the model with the signature: enforce it in code.
     sig = (ctx.profile.get("signature") or "").strip()
     if sig and sig not in out.body:
@@ -60,8 +72,9 @@ async def run(ctx: RunContext) -> StageResult:
     ctx.scratch["draft_out"] = out
     ctx.scratch["hook"] = hook
     ctx.scratch["draft_saved"] = save_draft(ctx.run_id, out, hook["id"])
-    words = len(out.body.split())
+    size = f"{len(out.body)} characters" if ctx.profile.get("message_type") == "linkedin" \
+        else f"{len(out.body.split())} words"
     return StageResult("ok", f"Draft v{ctx.scratch['draft_saved']['version']} written from {hook['label']} "
-                             f"({hook['type']}), {words} words",
+                             f"({hook['type'].replace('_', ' ')}), {size}",
                        {"subject": out.subject, "body": out.body, "hook_label": hook["label"],
                         "version": ctx.scratch["draft_saved"]["version"]})

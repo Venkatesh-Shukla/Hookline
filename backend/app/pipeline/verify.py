@@ -1,4 +1,4 @@
-"""Stage 7: verify every factual sentence against its cited signals; regenerate once on failure."""
+"""Stage 5: verify every factual sentence against its cited signals; regenerate once on failure."""
 from __future__ import annotations
 
 import re
@@ -13,6 +13,7 @@ from .base import StageResult, load_signals
 
 MAX_WORDS = 120
 MAX_SUBJECT_WORDS = 7
+MAX_LINKEDIN_CHARS = 300  # LinkedIn's connection-note limit
 SPAM_PHRASES = [
     "hope this finds you well", "hope this email finds you", "i hope you're doing well", "act now",
     "limited time", "guaranteed", "100% free", "risk-free", "click here", "no obligation",
@@ -114,7 +115,7 @@ async def check(ctx: RunContext, out: DraftOut, signals: list[dict]) -> tuple[li
         items.append({"i": i, "sentence": sent, "signal_ids": ids, "cited": cited})
 
     verdicts = (await complete_json(ctx, "verify_claims", {
-        "offer": f"{ctx.profile.get('company_or_self', '')}: {ctx.profile.get('offer', '')}",
+        "offer": ctx.profile.get("offer", ""),
         "sentences": items}, VerifyOut, mock_fn=lambda: heuristic_verdicts(items))).results
     for v in verdicts:  # code backstop: an uncited, number-free sentence about the sender's own offer isn't a claim
         it = next((x for x in items if x["i"] == v.i), None)
@@ -145,7 +146,10 @@ async def check(ctx: RunContext, out: DraftOut, signals: list[dict]) -> tuple[li
             failures.append(f'Unsupported sentence: "{it["sentence"]}" ({note})')
 
     body_l = out.body.lower()
+    linkedin = ctx.profile.get("message_type") == "linkedin"
     checks = {
+        "message_type": "linkedin" if linkedin else "email",
+        "char_count": len(out.body.strip()),
         "word_count": len(core.split()),
         "subject_words": len(out.subject.split()),
         "spam_flags": [p for p in SPAM_PHRASES if p in body_l or p in out.subject.lower()],
@@ -154,10 +158,14 @@ async def check(ctx: RunContext, out: DraftOut, signals: list[dict]) -> tuple[li
         "unsupported_count": sum(not c["supported"] for c in checked),
         "factual_count": sum(c["factual"] for c in checked),
     }
-    if checks["word_count"] > MAX_WORDS:
-        failures.append(f"Body is {checks['word_count']} words; must be <= {MAX_WORDS}")
-    if checks["subject_words"] > MAX_SUBJECT_WORDS:
-        failures.append(f"Subject is {checks['subject_words']} words; must be <= {MAX_SUBJECT_WORDS}")
+    if linkedin:
+        if checks["char_count"] > MAX_LINKEDIN_CHARS:
+            failures.append(f"Note is {checks['char_count']} characters; must be <= {MAX_LINKEDIN_CHARS}")
+    else:
+        if checks["word_count"] > MAX_WORDS:
+            failures.append(f"Body is {checks['word_count']} words; must be <= {MAX_WORDS}")
+        if checks["subject_words"] > MAX_SUBJECT_WORDS:
+            failures.append(f"Subject is {checks['subject_words']} words; must be <= {MAX_SUBJECT_WORDS}")
     if checks["spam_flags"]:
         failures.append("Remove spammy phrases: " + ", ".join(checks["spam_flags"]))
     if checks["exclamations"]:
@@ -172,11 +180,10 @@ def _store(draft_id: int, claims: list, checks: dict) -> None:
         s.commit()
 
 
-def _confidence(ctx: RunContext, hook: dict, checks: dict) -> float:
-    ident_conf = float((ctx.identity or {}).get("confidence") or 0.6)
+def _confidence(hook: dict, checks: dict) -> float:
     fc = max(checks["factual_count"], 1)
     supported_ratio = 1 - checks["unsupported_count"] / fc
-    return round(0.4 * ident_conf + 0.4 * min(1.0, (hook.get("total_score") or 0) / 0.8) + 0.2 * supported_ratio, 2)
+    return round(0.6 * min(1.0, (hook.get("total_score") or 0) / 0.8) + 0.4 * supported_ratio, 2)
 
 
 async def run(ctx: RunContext) -> StageResult:
@@ -199,7 +206,7 @@ async def run(ctx: RunContext) -> StageResult:
         _store(saved["id"], claims, checks)
         regenerated = True
 
-    conf = _confidence(ctx, hook, checks)
+    conf = _confidence(hook, checks)
     with SessionLocal() as s:
         r = s.get(Run, ctx.run_id)
         r.confidence = conf
@@ -211,6 +218,8 @@ async def run(ctx: RunContext) -> StageResult:
                                    "— highlighted for review", payload, stop_status="drafted",
                            final_reason="Draft needs review: some sentences could not be verified against sources.")
     suffix = " after one regeneration" if regenerated else ""
-    return StageResult("ok", f"All {checks['factual_count']} factual sentences supported{suffix}; "
-                             f"{checks['word_count']} words", payload, stop_status="drafted",
+    size = f"{checks['char_count']} characters" if checks["message_type"] == "linkedin" \
+        else f"{checks['word_count']} words"
+    return StageResult("ok", f"All {checks['factual_count']} factual sentences supported{suffix}; {size}",
+                       payload, stop_status="drafted",
                        final_reason="Draft ready for review. Every factual sentence is backed by a cited source.")

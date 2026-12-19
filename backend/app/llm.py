@@ -214,11 +214,19 @@ SYSTEM_JSON = ("You are a careful research assistant inside Hookline, a tool tha
 SYSTEM_TEXT = "You are a careful writing assistant inside Hookline."
 
 
-def _extract_json(text: str) -> str:
+def _extract_json(text: str, schema: type[BaseModel] | None = None) -> str:
     text = text.strip()
     m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     if m:
         text = m.group(1).strip()
+    # Models sometimes return a bare list for a schema whose only field is a list: wrap it instead of retrying.
+    if schema is not None and text.startswith("["):
+        fields = list(schema.model_fields)
+        if len(fields) == 1:
+            try:
+                return json.dumps({fields[0]: json.loads(text)})
+            except ValueError:
+                pass
     start, end = text.find("{"), text.rfind("}")
     return text[start:end + 1] if start != -1 and end != -1 else text
 
@@ -226,7 +234,7 @@ def _extract_json(text: str) -> str:
 async def complete_json(ctx: RunContext, prompt_name: str, variables: dict, schema: type[T],
                         slot: str = "fast", mock_key: str | None = None,
                         mock_fn: Callable[[], dict] | None = None) -> T:
-    if settings.demo_mode:
+    if ctx.demo:
         return schema.model_validate(_mock(ctx, prompt_name, mock_key, mock_fn, variables))
 
     model = _model(slot)
@@ -240,7 +248,7 @@ async def complete_json(ctx: RunContext, prompt_name: str, variables: dict, sche
         text, tin, tout = await _call(ctx, model, SYSTEM_JSON, prompt, slot, json_mode=True)
         _track(ctx, model, tin, tout)
         try:
-            return schema.model_validate_json(_extract_json(text))
+            return schema.model_validate_json(_extract_json(text, schema))
         except (ValidationError, ValueError) as e:
             last_err = str(e)[:1500]
             log.warning("%s: invalid JSON (attempt %s): %s", prompt_name, attempt + 1, last_err[:200])
@@ -248,7 +256,7 @@ async def complete_json(ctx: RunContext, prompt_name: str, variables: dict, sche
 
 
 async def complete_text(ctx: RunContext, prompt_name: str, variables: dict, slot: str = "draft") -> str:
-    if settings.demo_mode:
+    if ctx.demo:
         return str(_mock(ctx, prompt_name, None, None, variables))
     model = _model(slot)
     text, tin, tout = await _call(ctx, model, SYSTEM_TEXT, render(prompt_name, variables), slot, json_mode=False)

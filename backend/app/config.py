@@ -27,7 +27,6 @@ _DEFAULT_MODELS = {
 
 class Settings:
     database_url: str = _f("DATABASE_URL") or f"sqlite:///{(BACKEND_DIR / 'hookline.db').as_posix()}"
-    tavily_api_key: str = _f("TAVILY_API_KEY")
     jina_api_key: str = _f("JINA_API_KEY")
     # anthropic | openai | gemini | mock  (mock = offline demo mode using fixtures)
     llm_provider: str = (_f("LLM_PROVIDER") or "mock").lower()
@@ -37,7 +36,13 @@ class Settings:
     # Client-side pacing for rate-limited (free) tiers, e.g. 10 for Gemini free tier. 0 = no pacing.
     llm_max_rpm: int = int(_f("LLM_MAX_RPM") or ("10" if _PROVIDER == "gemini" else "0"))
     access_code: str = _f("ACCESS_CODE")
-    daily_run_limit_per_ip: int = int(_f("DAILY_RUN_LIMIT_PER_IP") or "20")
+    # Daily caps. Live runs (real links) spend LLM calls; built-in examples are offline and free.
+    daily_run_limit_per_ip: int = int(_f("DAILY_RUN_LIMIT_PER_IP") or "30")      # all runs, per visitor
+    daily_live_runs_per_ip: int = int(_f("DAILY_LIVE_RUNS_PER_IP") or "5")       # live runs, per visitor
+    daily_live_run_limit: int = int(_f("DAILY_LIVE_RUN_LIMIT") or "40")          # live runs, all visitors
+    max_drafts_per_run: int = int(_f("MAX_DRAFTS_PER_RUN") or "6")               # caps "regenerate" clicks
+    # Number of trusted reverse proxies appending to X-Forwarded-For (Render = 1). 0 = ignore the header.
+    trusted_proxy_hops: int = int(_f("TRUSTED_PROXY_HOPS") or "1")
     static_dir: Path = Path(_f("STATIC_DIR") or (REPO_DIR / "frontend" / "dist"))
     fixtures_path: Path = BACKEND_DIR / "tests" / "fixtures" / "demo_prospects.json"
 
@@ -59,5 +64,4 @@ MODEL_PRICES: dict[str, tuple[float, float]] = {
     "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-2.5-pro": (1.25, 10.0),
 }
-SEARCH_COST_USD = 0.008  # Tavily basic search, approx
 FETCH_COST_USD = 0.0  # Jina reader free tier
